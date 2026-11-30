@@ -139,6 +139,31 @@ class IsolationTests(unittest.TestCase):
                 self.assertEqual(isolation.probe_status(), status)
                 run.assert_called_once()
 
+    def test_probe_exit_status_distinguishes_control_failures(self):
+        expected = {81: "namespace-check-failed", 82: "resource-limit-check-failed",
+                    83: "source-write-check-failed", 84: "scratch-check-failed",
+                    85: "host-home-check-failed", 86: "capability-check-failed"}
+        self.assertEqual(isolation.probe_exit_status(0), "passed")
+        for code, status in expected.items():
+            with self.subTest(code=code):
+                self.assertEqual(isolation.probe_exit_status(code), status)
+        for code in (1, -9, 42, 87, False, None):
+            self.assertEqual(isolation.probe_exit_status(code), "backend-or-probe-nonzero")
+
+    def test_probe_program_is_valid_python_and_bound_to_host_namespaces(self):
+        def capture(root, script, timeout):
+            source = (root / script).read_text()
+            compile(source, script, "exec")
+            for name in ("net", "pid", "user", "mnt", "ipc", "uts"):
+                self.assertIn(repr(name), source)
+            self.assertIn("CapEff:", source)
+            self.assertIn("RLIMIT_NPROC", source)
+            self.assertIn("sys.exit(83)", source)
+            self.assertEqual(timeout, 20)
+            return 81
+        with patch("isolation.check_runtime"), patch("isolation.execute", side_effect=capture):
+            self.assertEqual(isolation.probe_status(), "namespace-check-failed")
+
 
 if __name__ == "__main__":
     unittest.main()
