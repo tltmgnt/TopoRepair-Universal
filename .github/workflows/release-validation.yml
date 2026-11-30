@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   offline-validation:
-    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'implementation/universal-core')
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'implementation/universal-core' || github.head_ref == 'implementation/tru-13-provider-interop'))
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -70,7 +70,7 @@ jobs:
           sys.path.insert(0, str(pathlib.Path.cwd()))
           suite = unittest.TestLoader().discover("tests")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if (result.testsRun != 74 or not result.wasSuccessful() or result.skipped
+          if (result.testsRun != 77 or not result.wasSuccessful() or result.skipped
                   or result.expectedFailures or result.unexpectedSuccesses):
               raise SystemExit("complete regression gate failed")
           PY
