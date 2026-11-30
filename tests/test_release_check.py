@@ -11,7 +11,7 @@ import release_check as release
 class ReleaseTests(unittest.TestCase):
     def test_scope_and_expected_counts(self):
         self.assertEqual(len(release.PINS), 22)
-        self.assertEqual(sum(release.SUITES.values()), 98)
+        self.assertEqual(sum(release.SUITES.values()), 100)
         self.assertEqual({p for p in release.PINS if p.startswith('tests/')},
                          {'tests/' + name for name in release.SUITES})
 
@@ -103,7 +103,7 @@ class ReleaseTests(unittest.TestCase):
             run.return_value.returncode = 0
             run.return_value.stdout = json.dumps(output)
             report = release.audit(Path(tmp))['report']
-            self.assertEqual(report['passed'], 98)
+            self.assertEqual(report['passed'], 100)
             self.assertEqual(report['target_scope'], 'not run')
             self.assertEqual(report['release_disposition'], 'HOLD')
             self.assertFalse(report['execution_authorized'])
