@@ -263,3 +263,43 @@ No native source changes, scanner suppressions, target workflow
 reactivation, paid API calls or deployment are performed in this
 preparation step. Core counts remain 117/108; new jobs are separate
 mandatory-in-workflow checks. Release disposition remains HOLD.
+
+
+## TRU-25 — cryptographic source integrity
+
+TRU-24 run 46531542130 completed with successful compiler reproduction
+(job 142246498956) and native source-trust replay (job 142246498921).
+The exact uv 0.13.5 wheel installed, the native --check command passed
+without changes to the committed locks, and six source-trust tests
+passed without skips. All prior core and native regression checks
+passed; the overall workflow still failed on the three Bandit findings.
+
+The HedgeOps draft PR #116 now contains commit
+96463432780d124b76f6520cb1019edb6a574784. Its unified_verification.py
+enforces 38 separately recorded SHA-256 content fingerprints from
+the successful TRU-24 source inventory in addition to the historical
+Git blob identifiers. The old SHA-1 digest is now explicitly used
+for Git object identity only; a matching SHA-1 without the expected
+SHA-256 cannot pass. The inventory covers the exact historical
+HedgeOps and MathOS baseline and local mathematical patch sources.
+It does not authenticate authorship or independent reviewer identity.
+Staging also rejects symlinked source paths within the checkout.
+The source must still be a trusted, stable filesystem; this is not
+a hostile-filesystem sandbox. Three new regression methods test
+exact pin coverage, missing pins and simulated Git-identity collisions,
+and inside-checkout symlink rejection.
+
+The native source-trust CI now verifies the strong pins against real
+checkouts, exercises actual staging of the HedgeOps and MathOS
+baseline plus the locally patched MathOS profile, and requires ten
+unified runner tests and six existing workbench source-trust tests
+without skips. No mathematical patch is applied upstream. The native
+matrix and compiler job are repinned to the exact new HedgeOps draft.
+No dependency bytes or workflow definitions change in HedgeOps.
+The two intentional pinned-source dynamic execution findings remain
+open; no Bandit exemptions, severity changes, or alternative execution
+mechanisms intended to hide findings are introduced. Fresh static scan
+results must confirm whether B324 is resolved. Full independent security
+review, live provider validation, rights review and release approval
+remain pending. TopoRepair core counts remain 117 complete / 108 pinned.
+No production release or deployment is authorized; HOLD.
