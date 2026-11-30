@@ -1,0 +1,28 @@
+{
+  "report": {
+    "engineering_gate": "passed",
+    "execution_authorized": false,
+    "kind": "ci-acceptance-summary",
+    "pending": [
+      "independent-security-review",
+      "hostile-workload-containment",
+      "live-provider-compatibility",
+      "native-target-acceptance",
+      "licensing-and-redistribution",
+      "maintainer-release-approval"
+    ],
+    "publication_authorized": false,
+    "release_disposition": "HOLD",
+    "repository": "tltmgnt/TopoRepair-Universal",
+    "required_job_groups": {
+      "offline-validation": "success",
+      "sandbox-acceptance": "success"
+    },
+    "run_attempt": 1,
+    "run_id": 46535155504,
+    "schema": 1,
+    "scope": "supplied CI conclusions; not authenticated provenance",
+    "subject_commit": "86ec785848efcce8fa510616d381328fa7ded105"
+  },
+  "sha256": "bfae3703c9092fa02e3b4c0629efea3a31ba14c765ba1fe5a420f3c4de49acc5"
+}
