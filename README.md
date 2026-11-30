@@ -802,3 +802,39 @@ the complete suite requires 97 tests per environment. Consult CI for
 actual results. TRU-15 run 46521013502 was successful. Live model
 validation, native target acceptance, external isolation, independent
 security assessment and licensing/maintainer approval remain outstanding.
+
+
+## TRU-17 — required runtime isolation mode
+
+The opt-in Linux isolation backend runs approved gate scripts through
+a fixed system Bubblewrap/prlimit/Python runtime. It requests separate
+user, PID, network, IPC and UTS namespaces, read-only source and
+runtime mounts, private bounded scratch space, reduced environment
+and per-process resource limits. No root execution or host fallback
+is permitted in this mode.
+
+```sh
+python isolation.py --probe
+python repair.py /path/to/source plan.json --approve-sha256 REVIEWED_PLAN_SHA256 --allow-run --require-isolation
+```
+
+The probe must succeed on the intended unprivileged Linux runtime
+before operational use; it is not an independent security audit.
+The system Python is not the selected CI Python matrix interpreter.
+The schema-3 repair report and minimized ledger record retain the
+requested isolation mode. Schema-1/2 records and the legacy trusted
+host execution mode remain distinct. External cgroup, filesystem,
+network and kernel assurance remain required; see SECURITY_ASSURANCE.md.
+
+Seven additional regression methods test command restrictions,
+backend unavailability, timeout/nonmatching exits, no host fallback,
+and evidence schema handling. Most enforcement tests use mocked
+backend execution. The updated profile requires 95 pinned and 104
+complete regression tests per environment, with 22 source/test pins.
+The candidate archive now includes ten source modules. CI attempts a
+separate actual runtime capability probe without installing system
+packages or weakening namespace restrictions. Its warning path is
+not a passed isolation acceptance gate. Bubblewrap was unavailable
+in the local environment. Consult CI logs for actual test and probe
+results. No production secrets, live requests, deployment or release
+approval occurred. Release disposition remains HOLD.
