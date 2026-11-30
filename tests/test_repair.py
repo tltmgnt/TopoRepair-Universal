@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from repair import repair, sha
+from repair import BASELINE_FAILURE, repair, sha
 from toporepair import canonical, digest
 
 
@@ -14,7 +14,7 @@ class RepairTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         self.data = {"bug.py": b"value = 1\n",
-                     "regression.py": b"from bug import value\nraise SystemExit(0 if value == 2 else 1)\n",
+                     "regression.py": b"from bug import value\nraise SystemExit(0 if value == 2 else 42)\n",
                      "security.py": b"from bug import value\nraise SystemExit(0 if value == 2 else 1)\n",
                      "review.py": b"from pathlib import Path\nassert Path('bug.py').read_text() == 'value = 2\\n'\n"}
         self.plan = {"files": {}, "target": "bug.py", "old": "value = 1", "new": "value = 2",
@@ -33,8 +33,9 @@ class RepairTests(unittest.TestCase):
         packet = self.run_plan()
         report = packet["report"]
         self.assertEqual(report["status"], "candidate-review-required")
+        self.assertEqual(report["schema"], 2)
         self.assertEqual(len(report["results"]), 4)
-        self.assertEqual(report["results"]["baseline-regression"]["exit_code"], 1)
+        self.assertEqual(report["results"]["baseline-regression"]["exit_code"], BASELINE_FAILURE)
         self.assertTrue(all(v["status"] == "passed" for v in report["results"].values()))
         self.assertEqual(report["patch_sha256"], digest(report["patch"]))
         self.assertEqual(packet["sha256"], digest(canonical(report)))
