@@ -626,3 +626,46 @@ Release remains HOLD. No changes to the target repositories, real
 provider calls, installations, workflow activation or deployment were
 performed. The next priority is running the complete profile on an
 external trusted runner, not adding more unchecked features.
+
+
+## TRU-13 — expanded provider interoperability and transport hardening
+
+TRU-12 completed its external Linux Python 3.10, 3.12 and 3.13 matrix
+(run 46502046946), with 74 complete and 65 pinned tests per environment.
+PR #1 was subsequently merged. TRU-13 is developed on a new review branch.
+
+Three additional opt-in chat-completion adapters extend the four existing
+adapters. These are narrow text-response contracts, not certified model
+compatibility:
+
+| Provider | HTTPS destination | Credential |
+|---|---|---|
+| DeepSeek | api.deepseek.com/chat/completions | DEEPSEEK_API_KEY |
+| Mistral | api.mistral.ai/v1/chat/completions | MISTRAL_API_KEY |
+| Qwen | dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions | DASHSCOPE_INTL_API_KEY |
+
+Qwen is restricted to the documented legacy Singapore shared endpoint.
+Use only a key authorized for that region and review data residency,
+provider availability and retention before opting in. Alibaba recommends
+migration to workspace-specific domains, which are not supported here.
+Meta, Hugging Face and local profiles remain offline-only. Model-specific
+reasoning or non-text response variants may be rejected. The transport now
+also rejects nonallowlisted host/path combinations before connecting.
+
+References:
+- https://api-docs.deepseek.com/api/create-chat-completion/
+- https://docs.mistral.ai/api/endpoint/chat
+- https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope
+- https://www.alibabacloud.com/help/en/model-studio/error-code-start
+
+All requests remain one-shot, explicitly opt-in, advisory-only and limited
+to a fixed prompt plus diagnostic category. Credentials are selected by
+provider. No live API calls, secrets, package installs, or deployment are
+needed for the offline tests. The three additional test methods cover
+endpoint/credential isolation, preconnection rejection, and ledger
+compatibility; the existing round-trip test now exercises all seven
+providers. The new profile expects 68 pinned and 77 total methods across
+the existing Python matrix. Consult the new PR's CI logs for actual results.
+Live smoke tests require separately approved credentials and spending,
+and independent security review and production approval remain pending.
+Release disposition remains HOLD.
