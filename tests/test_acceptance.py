@@ -1,7 +1,7 @@
 import itertools
 import unittest
 
-from acceptance import assess, CONCLUSIONS, PENDING, REQUIRED
+from acceptance import assess, assess_operational, CONCLUSIONS, PENDING, REQUIRED, OPERATIONAL_REQUIRED
 from toporepair import canonical, digest
 
 COMMIT = "a" * 40
@@ -53,6 +53,51 @@ class AcceptanceTests(unittest.TestCase):
         self.assertEqual(conclusions, GREEN)
         conclusions["offline-validation"] = "failure"
         self.assertEqual(packet["report"]["required_job_groups"], GREEN)
+
+
+class OperationalAcceptanceTests(unittest.TestCase):
+    def test_every_required_group_independently_blocks(self):
+        green = dict.fromkeys(OPERATIONAL_REQUIRED, "success")
+        self.assertEqual(len(green), 8)
+        for name in OPERATIONAL_REQUIRED:
+            for status in ("failure", "cancelled", "skipped"):
+                with self.subTest(name=name, status=status):
+                    report = assess_operational(COMMIT, 123, 1, {**green, name: status})["report"]
+                    self.assertEqual(report["operational_gate"], "blocked")
+                    self.assertEqual(report["blocked_job_groups"], [name])
+                    self.assertEqual(report["release_disposition"], "HOLD")
+                    self.assertIs(report["execution_authorized"], False)
+                    self.assertIs(report["publication_authorized"], False)
+
+    def test_engineering_can_pass_while_native_security_blocks(self):
+        green = dict.fromkeys(OPERATIONAL_REQUIRED, "success")
+        green["native-hedgeops-candidate"] = "failure"
+        report = assess_operational(COMMIT, 123, 1, green)["report"]
+        self.assertEqual(report["engineering_gate"], "passed")
+        self.assertEqual(report["operational_gate"], "blocked")
+
+    def test_exact_operational_roster_and_conclusions(self):
+        green = dict.fromkeys(OPERATIONAL_REQUIRED, "success")
+        for candidate in ({}, GREEN, {**green, "extra": "success"},
+                          {**green, "native-mathos": "neutral"},
+                          {**green, "native-mathos": True}):
+            with self.assertRaises(ValueError):
+                assess_operational(COMMIT, 123, 1, candidate)
+
+    def test_green_is_advisory_and_digest_bound(self):
+        green = dict.fromkeys(OPERATIONAL_REQUIRED, "success")
+        packet = assess_operational(COMMIT, 123, 1, green)
+        report = packet["report"]
+        self.assertEqual(report["operational_gate"], "passed")
+        self.assertEqual(report["blocked_job_groups"], [])
+        self.assertEqual(report["pending"], list(PENDING))
+        self.assertEqual(report["release_disposition"], "HOLD")
+        self.assertIs(report["publication_authorized"], False)
+        self.assertIs(report["execution_authorized"], False)
+        self.assertEqual(packet["sha256"], digest(canonical(report)))
+        self.assertEqual(packet, assess_operational(COMMIT, 123, 1, dict(reversed(list(green.items())))))
+        self.assertNotEqual(packet["sha256"], assess_operational(COMMIT, 123, 2, green)["sha256"])
+        self.assertNotEqual(packet["sha256"], assess(COMMIT, 123, 1, GREEN)["sha256"])
 
 
 if __name__ == "__main__":
