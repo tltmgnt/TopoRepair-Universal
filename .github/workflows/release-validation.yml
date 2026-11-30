@@ -92,7 +92,7 @@ jobs:
           sys.path.insert(0, str(pathlib.Path.cwd()))
           suite = unittest.TestLoader().discover("tests")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if (result.testsRun != 123 or not result.wasSuccessful() or result.skipped
+          if (result.testsRun != 127 or not result.wasSuccessful() or result.skipped
                   or result.expectedFailures or result.unexpectedSuccesses):
               raise SystemExit("complete regression gate failed")
           PY
@@ -440,7 +440,7 @@ jobs:
           ref: 6fd704460f6db1f028ce65cf4e56aea6961910b3
           path: mathos
           persist-credentials: false
-      - name: Require isolated commercial pilot and source trust suites
+      - name: Require isolated commercial pilot, source trust and loopback HTTP suites
         working-directory: tru
         shell: bash
         env:
@@ -451,3 +451,30 @@ jobs:
           test "$(git -C ../hedgeops rev-parse HEAD)" = cbbd305dd263843170d6f1ba903c354ef475113b
           test "$(git -C ../mathos rev-parse HEAD)" = 6fd704460f6db1f028ce65cf4e56aea6961910b3
           /usr/bin/python3 -I -B -c 'import sys; sys.path.insert(0, "."); from native_containment import main; main()' --hedgeops ../hedgeops --mathos ../mathos --allow-run
+
+  operational-acceptance:
+    needs: [offline-validation, sandbox-acceptance, release-candidate-acceptance, native-hedgeops-candidate, native-mathos, native-hedgeops-compiler, native-hedgeops-source-trust, native-execution-containment]
+    if: always() && (github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'implementation/tru-20-release-candidate'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Aggregate all engineering and native job group conclusions
+        shell: bash
+        env:
+          SUBJECT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          GATE_0: ${{ needs.offline-validation.result }}
+          GATE_1: ${{ needs.sandbox-acceptance.result }}
+          GATE_2: ${{ needs.release-candidate-acceptance.result }}
+          GATE_3: ${{ needs.native-hedgeops-candidate.result }}
+          GATE_4: ${{ needs.native-mathos.result }}
+          GATE_5: ${{ needs.native-hedgeops-compiler.result }}
+          GATE_6: ${{ needs.native-hedgeops-source-trust.result }}
+          GATE_7: ${{ needs.native-execution-containment.result }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SUBJECT_COMMIT"
+          python3 -I -B -c 'import sys; sys.path.insert(0, "."); from acceptance import main; main()' --operational --commit "$SUBJECT_COMMIT" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --offline-validation "$GATE_0" --sandbox-acceptance "$GATE_1" --release-candidate-acceptance "$GATE_2" --native-hedgeops-candidate "$GATE_3" --native-mathos "$GATE_4" --native-hedgeops-compiler "$GATE_5" --native-hedgeops-source-trust "$GATE_6" --native-execution-containment "$GATE_7"
