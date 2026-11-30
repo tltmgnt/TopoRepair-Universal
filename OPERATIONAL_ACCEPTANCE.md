@@ -303,3 +303,19 @@ results must confirm whether B324 is resolved. Full independent security
 review, live provider validation, rights review and release approval
 remain pending. TopoRepair core counts remain 117 complete / 108 pinned.
 No production release or deployment is authorized; HOLD.
+
+
+### First TRU-25 replay and test correction
+
+Run 46532345102 at TopoRepair 7c63d59b103c715651558c6f04008ad7aa24a01f
+verified all 38 strong pins and successfully staged the actual baseline
+and locally patched candidate (job 142249393360). The static scan
+(job 142249393306) reported only the two original B102 findings;
+B324 was absent and pip-audit reported no known vulnerabilities.
+The full native suite and separate adversarial suite could not collect
+a new test file because of a syntax error introduced in its generation.
+HedgeOps commit cbbd305dd263843170d6f1ba903c354ef475113b repairs the test
+source without changing runtime source or expected assertions. The
+workflow has been repinned. Require fresh regression and source-trust
+results before considering those gates closed. Compiler, core and
+sandbox jobs in the first run succeeded. Release HOLD.
