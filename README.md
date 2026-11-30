@@ -669,3 +669,60 @@ the existing Python matrix. Consult the new PR's CI logs for actual results.
 Live smoke tests require separately approved credentials and spending,
 and independent security review and production approval remain pending.
 Release disposition remains HOLD.
+
+
+## TRU-14 — controlled hosted and local model gateway
+
+The hosted adapter registry now has eight HTTPS routes; a separate,
+explicitly enabled local Ollama adapter adds a ninth request path.
+All ten offline response profiles are preserved.
+
+- Hugging Face Inference Providers: fixed HTTPS endpoint
+  `router.huggingface.co/v1/chat/completions`, with the `HF_TOKEN`
+  credential. Supply a reviewed model identifier of the form
+  `organization/model:provider`. This gateway currently accepts
+  the explicit provider suffixes `together`, `novita` and
+  `deepinfra`; automatic, fastest and cheapest selection are refused.
+  This restricts the routing request, not the upstream service's
+  behavior. Verify current model availability, routing and data policies
+  before use. Meta Llama models may be used through this route if
+  available; there is no separate Meta-hosted API adapter.
+- Local Ollama: fixed HTTP loopback address `127.0.0.1:11434`,
+  path `/v1/chat/completions`, separate `--allow-local` consent.
+  No cloud credential is read or transmitted. The operator must
+  independently verify the daemon, installed model and local-only
+  configuration. A loopback connection does not establish that the
+  daemon cannot forward requests to a remote service; disable cloud
+  features and enforce outbound isolation if offline operation is required.
+- Both paths accept only the existing diagnostic-category prompt and
+  strictly parsed advisory responses. Responses remain limited to
+  256 KiB, redirects and retries are disabled, and execution authorization
+  remains false. Persistent evidence stores a model hash rather than
+  the full model ID.
+
+Example operator-approved requests (potentially billable for hosted
+inference; not executed in this development cycle):
+
+```sh
+python adapters.py huggingface 'organization/model:together' resolve-dependencies --allow-live
+python adapters.py local 'llama:8b' resolve-dependencies --allow-local
+```
+
+The hosted model identifier above is a placeholder, not a claim that
+a particular model is currently served. Local examples require an
+already provisioned, trusted Ollama service.
+
+Contract references:
+- https://huggingface.co/docs/inference-providers/tasks/chat-completion
+- https://huggingface.co/docs/inference-providers/providers
+- https://docs.ollama.com/api/openai-compatibility
+- https://docs.ollama.com/api/authentication
+
+TRU-13 GitHub Actions run 46506347347 concluded successfully.
+TRU-14 adds five regression methods and expands the expected pinned
+profile to 73 tests and the complete suite to 82 tests per Python
+environment. See PR #2 for actual CI results. No model requests,
+credentials, deployment, or direct Meta API compatibility testing
+were performed. Independent security assessment, actual live
+compatibility and production approval remain pending. Release
+disposition: HOLD.
