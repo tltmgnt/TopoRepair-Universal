@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   offline-validation:
-    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'implementation/universal-core' || github.head_ref == 'implementation/tru-13-provider-interop'))
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'implementation/universal-core' || github.head_ref == 'implementation/tru-13-provider-interop' || github.head_ref == 'implementation/tru-20-release-candidate'))
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -92,14 +92,14 @@ jobs:
           sys.path.insert(0, str(pathlib.Path.cwd()))
           suite = unittest.TestLoader().discover("tests")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if (result.testsRun != 109 or not result.wasSuccessful() or result.skipped
+          if (result.testsRun != 115 or not result.wasSuccessful() or result.skipped
                   or result.expectedFailures or result.unexpectedSuccesses):
               raise SystemExit("complete regression gate failed")
           PY
           test -z "$(git status --porcelain --untracked-files=all)"
 
   sandbox-acceptance:
-    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'implementation/universal-core' || github.head_ref == 'implementation/tru-13-provider-interop'))
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'implementation/universal-core' || github.head_ref == 'implementation/tru-13-provider-interop' || github.head_ref == 'implementation/tru-20-release-candidate'))
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -159,3 +159,24 @@ jobs:
               assert summarize(packet)["execution_mode"] == MODE
               print("Real isolated four-gate fixture passed; no patch applied or authorized.")
           PY
+
+  release-candidate-acceptance:
+    needs: [offline-validation, sandbox-acceptance]
+    if: always() && (github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'implementation/universal-core' || github.head_ref == 'implementation/tru-13-provider-interop' || github.head_ref == 'implementation/tru-20-release-candidate')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Aggregate mandatory engineering results
+        shell: bash
+        env:
+          SUBJECT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          OFFLINE_RESULT: ${{ needs.offline-validation.result }}
+          SANDBOX_RESULT: ${{ needs.sandbox-acceptance.result }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SUBJECT_COMMIT"
+          python3 -I -B -c 'import sys; sys.path.insert(0, "."); from acceptance import main; main()' --commit "$SUBJECT_COMMIT" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --offline-validation "$OFFLINE_RESULT" --sandbox-acceptance "$SANDBOX_RESULT"
