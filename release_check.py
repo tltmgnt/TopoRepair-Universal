@@ -9,16 +9,16 @@ import sys
 import tempfile
 import unittest
 
-SOURCE_COMMIT = '156b9db39ce0f23541984f1aaecfdbcc47a35107'
+SOURCE_COMMIT = 'd45ae4f9526f486f0d7c2be76154ba7b84e901cb'
 PINS = dict(line.split() for line in '''
-adapters.py 5501c824a10e7fef266c667acf7156bdfe153d08
+adapters.py 2fc08c30e806ee7910782b2df14a8fd4c2e8b8f2
 collaboration.py 7deaf1eb302f164b5d9924d8b81feb4aa724af05
 history.py 6cff1aa4c8b3d00d3e4acd8c6efb9a3cbf28b534
 onboard.py cdc3aa6f8da3c93fca99a8431146746c944131b8
 repair.py b12d47ebc683d23737c1d59835fe8f5db4b39cfb
 resolver.py 206c6ef419cce2006693abbba599adb845429ffe
 toporepair.py be0eb13336571fc8cca02f1e1762e3dc0447034b
-tests/test_adapters.py 01f880bb24b31993c6ccb6625d4d34cbde4e0b39
+tests/test_adapters.py 9ff436d815a2661a6978bbd643061708bd2e7523
 tests/test_collaboration.py 0489b70bd1f15dacc32e40a87959160aa736ea6c
 tests/test_hardening.py ff20cf94d418450ff3382529f0d9e0f157a99f7a
 tests/test_history.py 2ccc9f9ae18e656d801c4600e40cbedac3cf2b4b
@@ -28,7 +28,7 @@ tests/test_repair.py bbf7afd5dc3e23c7a5879b1506941961904d1a03
 tests/test_resolver.py 0cda86551a6b4725a3ad6ce86045da7a46374606
 tests/test_toporepair.py d6fac4464ff58cf99e835868d82d840ccd7079e5
 '''.strip().splitlines())
-SUITES = {'test_adapters.py': 8, 'test_collaboration.py': 8,
+SUITES = {'test_adapters.py': 11, 'test_collaboration.py': 8,
           'test_hardening.py': 4, 'test_history.py': 8, 'test_integrity.py': 8, 'test_onboard.py': 7, 'test_repair.py': 8,
           'test_resolver.py': 7, 'test_toporepair.py': 7}
 LIMIT = 1024 * 1024
