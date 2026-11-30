@@ -369,3 +369,50 @@ rehashed type substitutions and deterministic nonmutating replay.
 
 Next: mathematical integrity and security assurance, with stricter schemas
 and independently replayable evidence across the existing components.
+
+
+## Version 0.7 — mathematical integrity and security hardening (TRU-07)
+
+The canonical serializer now accepts only JSON-native types, string keys,
+finite numbers, UTF-8 encodable strings, and bounded nesting (64 levels).
+The parser rejects duplicate keys, overflow to infinity, invalid Unicode
+and non-UTF-8 input. Boolean, integer and floating-point JSON encodings
+remain distinct during evidence comparison. This is the project's own
+deterministic serialization, not a claim of RFC 8785 conformance.
+Literal repairs reject overlapping matches as well as disjoint duplicate
+matches. No change is applied by this check.
+
+Ledger replay now revalidates the exact stored summary schemas and gate
+sequences for all record kinds. Cross-model panels can be recorded only
+after recomputing the full panel from its original request and comparing
+the complete packet. The retained summary contains only the evidence,
+incident and request hashes and the review status. Revocation and
+external checkpoint requirements apply to these records too.
+
+```sh
+python history.py --ledger /private/history.sqlite --head HEAD_SHA256 record-panel panel.json panel-evidence.json
+python -m unittest discover -s tests -v
+```
+
+Local verification: Python 3.13.5, 54 unittest methods passed in 8.265
+seconds (eight additional integrity tests). A finite independent
+reachability calculation was compared against the topological engine
+for 64 graphs with forward edges on four ordered vertices, each with
+16 changed-node subsets (1,024 cases). Each case also checks unique
+affected nodes and dependency-first ordering. This exhaustive finite
+test does not establish correctness for arbitrary graphs or constitute
+a formal mathematical proof.
+
+Other new tests cover exponent overflow, malformed Unicode, non-JSON
+Python types, bounded depth, overlapping edits, panel ledger round-trip
+and revocation, rehashed Boolean substitution, and malformed rehashed
+stored summaries. Replay establishes internal consistency, not the
+authenticity of the original model responses or the truth of external
+test claims. The ledger still requires an independently trusted
+checkpoint; the strict schema is not a defense against a coordinated
+rewrite of both a valid ledger and its checkpoint.
+
+No live model calls, production changes, package installations or
+vulnerability scans were performed. The temporary repair runner still
+requires trusted gate scripts and external isolation. Next: release
+validation with exact source fingerprints and explicit remaining gates.
