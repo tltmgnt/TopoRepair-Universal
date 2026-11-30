@@ -919,3 +919,22 @@ A successful scoped fixture would not establish hostile-code containment,
 aggregate cgroup limits, native target validation, live model
 interoperability, or independent production certification. The branch
 protection policy is unchanged. Release disposition remains HOLD.
+
+
+## TRU-20 — consolidated release candidate acceptance
+
+PR #2 was merged after successful TRU-19 validation (run 46525243418).
+See [v1.0 release candidate acceptance dossier](RELEASE_CANDIDATE.md)
+for exact historical job references, verified scope and remaining gates.
+TRU-20 continues on a new review branch from the merged main tree.
+
+The acceptance.py release orchestration utility records the exact
+subject commit, run ID, attempt and both required CI job group results.
+The new aggregate workflow job fails unless the complete offline matrix
+and actual sandbox acceptance succeed. The 106 pinned and 115 complete
+test counts are required per runtime, with six new regression methods.
+The summary is advisory: it is not authenticated provenance or independent
+approval. All production acceptance requirements remain pending and
+publication and execution authorization are false. See exact-commit CI
+for actual results. No release tag, publication, deployment or live
+model requests are made; release disposition remains HOLD.
