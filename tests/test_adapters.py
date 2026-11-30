@@ -2,7 +2,8 @@ import json
 import unittest
 from unittest.mock import Mock, patch
 
-from adapters import ENDPOINTS, MAX_RESPONSE, advisory, https_post, request_for
+from adapters import (ENDPOINTS, LIVE_PROVIDERS, MAX_RESPONSE, advisory, https_post,
+                      local_advisory, loopback_post, request_for)
 from toporepair import canonical, digest
 
 CATEGORY = "resolve-dependencies"
@@ -22,11 +23,12 @@ class AdapterTests(unittest.TestCase):
             advisory("openai", "model", CATEGORY, transport=transport)
         transport.assert_not_called()
 
-    def test_all_seven_requests_and_responses(self):
+    def test_all_eight_requests_and_responses(self):
         for provider, (host, path, env) in ENDPOINTS.items():
             with self.subTest(provider=provider), patch.dict("os.environ", {env: "fixture-key"}, clear=True):
                 transport = Mock(return_value=json.dumps(FIXTURES.get(provider, FIXTURES["xai"])).encode())
-                result = advisory(provider, "model-1", CATEGORY, allow_live=True, transport=transport)
+                model = "org/model-1:together" if provider == "huggingface" else "model-1"
+                result = advisory(provider, model, CATEGORY, allow_live=True, transport=transport)
                 transport.assert_called_once()
                 actual_host, actual_path, headers, raw = transport.call_args.args
                 self.assertEqual((actual_host, actual_path), (host, path.format(model="model-1")))
@@ -99,7 +101,7 @@ class AdapterTests(unittest.TestCase):
             "mistral": ("api.mistral.ai", "/v1/chat/completions", "MISTRAL_API_KEY"),
             "qwen": ("dashscope-intl.aliyuncs.com", "/compatible-mode/v1/chat/completions", "DASHSCOPE_INTL_API_KEY"),
         }
-        self.assertEqual(len(ENDPOINTS), 7)
+        self.assertEqual(len(ENDPOINTS), 8)
         for provider, endpoint in expected.items():
             with self.subTest(provider=provider):
                 self.assertEqual(ENDPOINTS[provider], endpoint)
@@ -139,6 +141,75 @@ class AdapterTests(unittest.TestCase):
                 self.assertEqual(row["provider"], provider)
                 self.assertEqual(row["model_sha256"], digest("test-model"))
                 self.assertNotIn("fixture-key", canonical(row))
+
+    def test_hf_explicit_route_and_credential(self):
+        model = "meta-llama/Llama-test:together"
+        host, path, headers, raw = request_for("huggingface", model, CATEGORY, "fixture-key")
+        self.assertEqual((host, path), ("router.huggingface.co", "/v1/chat/completions"))
+        self.assertEqual(headers["Authorization"], "Bearer fixture-key")
+        self.assertEqual(json.loads(raw)["model"], model)
+        self.assertNotIn("fixture-key", raw.decode())
+        for invalid in ("org/model", "org/model:fastest", "org/model:cheapest",
+                        "org/model:auto", "../model:together", "org/model:unknown"):
+            with self.subTest(model=invalid), self.assertRaises(ValueError):
+                request_for("huggingface", invalid, CATEGORY, "fixture-key")
+        transport = Mock()
+        with patch.dict("os.environ", {"OPENAI_API_KEY": "wrong"}, clear=True):
+            with self.assertRaises(ValueError):
+                advisory("huggingface", model, CATEGORY, allow_live=True, transport=transport)
+        transport.assert_not_called()
+
+    def test_local_requires_separate_consent_and_no_cloud_credentials(self):
+        transport = Mock(return_value=json.dumps(FIXTURES["xai"]).encode())
+        with patch.dict("os.environ", {"HF_TOKEN": "cloud-secret", "OPENAI_API_KEY": "another-secret"}, clear=True):
+            with self.assertRaisesRegex(ValueError, "local opt-in"):
+                local_advisory("llama:8b", CATEGORY, transport=transport)
+            with self.assertRaises(ValueError):
+                advisory("local", "llama:8b", CATEGORY, allow_live=True, transport=transport)
+            transport.assert_not_called()
+            result = local_advisory("llama:8b", CATEGORY, allow_local=True, transport=transport)
+        transport.assert_called_once()
+        self.assertEqual(json.loads(transport.call_args.args[0])["model"], "llama:8b")
+        self.assertNotIn("secret", transport.call_args.args[0].decode())
+        self.assertEqual(result["report"]["provider"], "local")
+        self.assertFalse(result["report"]["execution_authorized"])
+        self.assertEqual(len(LIVE_PROVIDERS), 9)
+
+    def test_loopback_fixed_address_no_auth_redirect_or_cloud_transport(self):
+        with patch("adapters.http.client.HTTPConnection") as factory, patch("adapters.http.client.HTTPSConnection") as https:
+            conn = factory.return_value
+            conn.getresponse.return_value.status = 302
+            with self.assertRaises(ValueError):
+                loopback_post(b"{}")
+            factory.assert_called_once_with("127.0.0.1", 11434, timeout=30)
+            conn.request.assert_called_once_with("POST", "/v1/chat/completions", body=b"{}",
+                headers={"Content-Type": "application/json", "Accept": "application/json"})
+            conn.close.assert_called_once()
+            https.assert_not_called()
+
+    def test_local_rejects_unapproved_models_and_invalid_responses(self):
+        transport = Mock()
+        for model in ("../model", "https://example.org", "model\ninjected"):
+            with self.subTest(model=model), self.assertRaises(ValueError):
+                local_advisory(model, CATEGORY, allow_local=True, transport=transport)
+        transport.assert_not_called()
+        for raw in (b"{}", b"x" * (MAX_RESPONSE + 1),
+                    b'{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[{}]}}]}'):
+            with self.subTest(raw=raw[:50]), self.assertRaises(ValueError):
+                local_advisory("llama:8b", CATEGORY, allow_local=True, transport=Mock(return_value=raw))
+
+    def test_new_routes_preserve_minimized_ledger_evidence(self):
+        from history import summarize, validate_summary
+        raw = json.dumps(FIXTURES["xai"]).encode()
+        with patch.dict("os.environ", {"HF_TOKEN": "fixture-key"}, clear=True):
+            hosted = advisory("huggingface", "meta-llama/Llama-test:together", CATEGORY,
+                              allow_live=True, transport=Mock(return_value=raw))
+        local = local_advisory("llama:8b", CATEGORY, allow_local=True, transport=Mock(return_value=raw))
+        for packet in (hosted, local):
+            row = validate_summary(summarize(packet))
+            self.assertEqual(row["model_sha256"], digest(packet["report"]["model"]))
+            self.assertNotIn(packet["report"]["model"], canonical(row))
+            self.assertNotIn("fixture-key", canonical(row))
 
 
 if __name__ == "__main__":
