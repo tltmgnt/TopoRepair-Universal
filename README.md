@@ -876,3 +876,46 @@ to force a pass. A separately provisioned, reviewed Linux runtime may
 be necessary. No comprehensive hostile-workload containment, aggregate
 cgroup quotas, independent security audit or production acceptance is
 claimed. Release disposition remains HOLD.
+
+
+## TRU-19 — sandbox acceptance diagnostics and runner migration
+
+TRU-18 run 46523889684: all three offline regression jobs succeeded
+(107 complete / 98 pinned tests per environment). The dedicated
+sandbox-acceptance job installed Bubblewrap 0.9.0-1ubuntu0.3
+successfully on Ubuntu 24.04, but the capability probe returned
+backend-or-probe-nonzero; the actual repair fixture was skipped.
+The exact setup failure was not identified. Ubuntu's AppArmor user
+namespace policy is a plausible explanation, not a confirmed diagnosis.
+
+The dedicated acceptance job now explicitly selects the supported
+Ubuntu 26.04 hosted VM image. It still installs the distribution
+Bubblewrap package, records its version, and requires the real probe
+and four-gate fixture. It reports selected namespace-related sysctl
+values read-only when available; no sysctl writes, AppArmor profile
+changes, privilege elevation of gate scripts or fallback execution
+are introduced. The ordinary Python 3.10/3.12/3.13 offline matrix
+remains on Ubuntu 24.04.
+
+The fixed benign probe now checks six namespace identities (network,
+PID, user, mount, IPC and UTS), all six configured resource limits,
+source-write rejection, scratch writes, absence of the hosted runner
+home and effective capabilities. Distinct exit codes 81 through 86
+classify these control-check failures, while other nonzero exits remain
+generic. These codes are diagnostic hints, not authenticated proof
+of isolation or exhaustive coverage. Two extra offline tests verify
+the diagnostic mapping and compile the fixed probe source. The new
+required profile is 100 pinned tests and 109 complete tests.
+
+References:
+- https://docs.github.com/en/actions/reference/runners/github-hosted-runners
+- https://manpages.ubuntu.com/manpages/noble/man1/bwrap.1.html
+- https://lists.ubuntu.com/archives/noble-changes/2024-September/041745.html
+
+CI results must be checked at the exact review commit. A failed
+dedicated acceptance job remains a blocker; the correct remediation
+may be separately provisioned and independently reviewed infrastructure.
+A successful scoped fixture would not establish hostile-code containment,
+aggregate cgroup limits, native target validation, live model
+interoperability, or independent production certification. The branch
+protection policy is unchanged. Release disposition remains HOLD.
