@@ -12,12 +12,14 @@ import zipfile
 
 from toporepair import canonical
 
-FILES = tuple(sorted(("adapters.py", "collaboration.py", "history.py", "isolation.py", "onboard.py",
+MODULES = tuple(sorted(("adapters.py", "collaboration.py", "history.py", "isolation.py", "onboard.py",
                       "repair.py", "release_receipt.py", "resolver.py",
                       "supply_chain.py", "toporepair.py")))
+LICENSE_BLOB = "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64"
+FILES = tuple(sorted((*MODULES, "LICENSE")))
 MANIFEST = "MANIFEST.json"
 LIMIT = 1024 * 1024
-ARCHIVE_LIMIT = 12 * LIMIT
+ARCHIVE_LIMIT = 14 * LIMIT
 REPOSITORY = "tltmgnt/TopoRepair-Universal"
 
 
@@ -37,9 +39,10 @@ def read_limited(path, limit):
 
 def inventory(files):
     """Static direct import roots, not a transitive dependency or vulnerability scan."""
-    local = {Path(name).stem for name in FILES}
+    local = {Path(name).stem for name in MODULES}
     roots = set()
-    for data in files.values():
+    for name in MODULES:
+        data = files[name]
         for node in ast.walk(ast.parse(data.decode("utf-8"))):
             if isinstance(node, ast.Import):
                 roots.update(alias.name.split(".")[0] for alias in node.names)
@@ -63,8 +66,15 @@ def manifest(files, commit):
         raise ValueError("source file set mismatch")
     if any(type(data) is not bytes or len(data) > LIMIT for data in files.values()):
         raise ValueError("invalid source bytes")
-    return {"schema": 1, "kind": "source-candidate-manifest", "repository": REPOSITORY,
-            "subject_commit": commit, "scope": "selected source modules only",
+    license_data = files["LICENSE"]
+    license_blob = hashlib.sha1(b"blob %d\0" % len(license_data) + license_data,
+                                usedforsecurity=False).hexdigest()
+    if license_blob != LICENSE_BLOB:
+        raise ValueError("reviewed license bytes required")
+    return {"schema": 2, "kind": "source-candidate-manifest", "repository": REPOSITORY,
+            "subject_commit": commit, "scope": "selected source modules and reviewed license",
+            "license": {"declared": "Apache-2.0", "path": "LICENSE",
+                        "sha256": sha(license_data), "rights_review_required": True},
             "files": {name: {"sha256": sha(data), "bytes": len(data)}
                       for name, data in sorted(files.items())},
             "imports": inventory(files), "release_disposition": "HOLD",
@@ -87,6 +97,9 @@ def encode_archive(files, commit):
 
 def build(root, commit):
     root = Path(root).resolve(strict=True)
+    if any((root / name).exists() or (root / name).is_symlink()
+           for name in ("NOTICE", "NOTICE.txt", "NOTICE.md")):
+        raise ValueError("notice materials require explicit archive policy review")
     files = {name: read_limited(root / name, LIMIT) for name in FILES}
     return encode_archive(files, commit)
 
