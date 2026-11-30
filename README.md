@@ -751,3 +751,54 @@ Independent audit, external isolation, live provider compatibility, native
 target validation and licensing/maintainer acceptance remain outstanding.
 No production secrets or model requests are used by this cycle.
 Release disposition remains HOLD.
+
+
+## TRU-16 — supply chain assurance and reproducible source candidates
+
+The new supply_chain.py utility produces a deterministic uncompressed ZIP
+containing exactly nine selected Python source modules plus MANIFEST.json.
+The manifest records the reviewed commit identifier supplied by the operator,
+per-file byte counts and SHA-256 digests, and static direct-import roots
+classified as local or Python standard library. Unreviewed third-party
+direct imports, relative imports, oversized files and symlinked input
+files are rejected. This inventory is not a complete SBOM, transitive or
+dynamic import analysis, vulnerability assessment, or package license audit.
+
+ZIP members have fixed order, timestamps, and permissions. Verification
+requires a separately trusted expected archive SHA-256 and expected commit,
+checks the member list and size/encoding limits, and reconstructs the
+archive exactly from its selected source bytes. No extraction or execution
+is involved. The claimed commit is not independently proven by the
+archive; CI supplies its checked-out Git HEAD. A digest obtained from the
+same untrusted download is not a trust anchor. The build command refuses
+an existing output and outputs inside the source directory.
+
+Example in a trusted checkout (replace EXPECTED_SHA256 with a separately
+reviewed digest for an actual verification):
+
+```sh
+out="$(mktemp -d)"
+commit="$(git rev-parse HEAD)"
+python supply_chain.py build "$out/candidate.zip" --commit "$commit"
+python supply_chain.py verify "$out/candidate.zip" --commit "$commit" --expected-sha256 EXPECTED_SHA256
+```
+
+The archive intentionally excludes tests, release runners, workflows,
+credentials, data and unrelated files. It is a scoped source candidate,
+not an installable or licensed distribution. No package publication,
+release tag, third-party dependency installation or target deployment is
+authorized. The manifest always reports HOLD and false execution and
+publication authorization. License/redistribution review remains pending.
+
+The updated Python matrix constructs two independent ZIP candidates,
+compares their bytes, and verifies the archive against the current
+checked-out commit and computed SHA-256. This tests local reproducibility,
+not independently authenticated provenance. No artifact is uploaded or
+published by the workflow. Eight new regression methods cover malformed
+archives, duplicate/extra/traversal names, wrong commit/digest, forged
+manifest, unreviewed imports, size limits and symlink rejection.
+The new pinned profile contains 20 files and 88 required tests;
+the complete suite requires 97 tests per environment. Consult CI for
+actual results. TRU-15 run 46521013502 was successful. Live model
+validation, native target acceptance, external isolation, independent
+security assessment and licensing/maintainer approval remain outstanding.
