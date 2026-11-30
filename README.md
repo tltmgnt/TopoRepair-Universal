@@ -70,3 +70,68 @@ and independently verified patch validation remain future work.
 5. Add reproducible release tests and human approval boundaries.
 
 This is an offline MVP, not an autonomous production self-repair service.
+
+
+## Version 0.2 — finite catalog dependency resolution (TRU-02)
+
+Run `python resolver.py catalog.json` with a local, operator-reviewed JSON
+catalog. This resolves exact stable numeric major.minor.patch versions and
+explicit allowed-version sets. Each release declares its dependencies and
+one supplied SHA-256 artifact digest per supported environment. For example:
+
+```json
+{
+  "environments": ["py310", "py313"],
+  "roots": {"sdk": ["3.57.0"]},
+  "catalog": {
+    "sdk": {
+      "3.57.0": {
+        "requires": {"shared": ["4.1.0", "4.2.9"]},
+        "artifacts": {"py310": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "py313": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+      }
+    },
+    "shared": {
+      "4.1.0": {
+        "requires": {},
+        "artifacts": {"py310": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "py313": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}
+      },
+      "4.2.9": {
+        "requires": {},
+        "artifacts": {"py313": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}
+      }
+    }
+  }
+}
+```
+
+These values are synthetic examples, not actual SDK metadata or artifact hashes.
+The resolver selects shared 4.1.0 on py310 and 4.2.9 on py313. It intersects
+all incoming version constraints, tries newer allowed versions first for
+each alphabetically selected package, and backtracks on incompatibility.
+This is deterministic, not a global optimization or minimal-change solver.
+Dependency cycles are rejected; all requested environments must have
+solutions before any report is emitted. The report contains dependency-first
+ordering, exact selected versions, supplied digests, and request/report
+SHA-256 fingerprints. Execution authorization is always false.
+
+Limits: 12 environments, 40 packages, 128 releases per package, 10,000
+candidate trials per environment, and 1 MiB CLI input. Search exhaustion
+fails rather than claiming no solution. The catalog must be prepared from
+trusted metadata. Environment labels and version constraints are explicit
+inputs, not automatically interpreted Python markers or npm/PEP 440 ranges.
+No registry queries, wheel downloads, actual artifact verification,
+installation, lockfile generation for a package manager, vulnerability
+audit or live model calls are performed. Native ecosystem adapters and
+independent validation are still necessary.
+
+Local validation: Python 3.13.5, 14 unittest methods passed (seven original
+and seven new), covering environment-specific selection, transitive
+constraint backtracking, missing coverage, invalid digests, cycles,
+search budget and deterministic nonmutating output.
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+The next stage is explicit opt-in model-provider adapters; the existing
+offline response profiles are not yet live connectors.
