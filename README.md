@@ -838,3 +838,41 @@ not a passed isolation acceptance gate. Bubblewrap was unavailable
 in the local environment. Consult CI logs for actual test and probe
 results. No production secrets, live requests, deployment or release
 approval occurred. Release disposition remains HOLD.
+
+
+## TRU-18 — mandatory sandbox infrastructure acceptance
+
+TRU-17's offline CI (run 46523027335) passed 104 tests per runtime,
+but all three actual Bubblewrap capability probes returned false. Those
+logs did not identify the root cause. The probe now reports one of
+runtime-missing, runtime-rejected, backend-or-probe-nonzero, probe-timeout,
+probe-error or passed, without exposing raw host errors. A nonzero
+backend/probe result does not identify a specific kernel or package fault.
+
+A separate mandatory sandbox-acceptance job in release-validation.yml
+provisions Bubblewrap from the Ubuntu 24.04 package repository on a
+disposable hosted VM, records installed package versions, and uses the
+unprivileged system Python. Ubuntu 24.04 was selected for its supported
+Bubblewrap options; no kernel security settings or AppArmor profiles
+are disabled or relaxed. No arbitrary user-provided scripts, production
+credentials or live model requests are used. Package versions are
+recorded rather than immutable; this does not certify the supply chain
+of the host runtime. Package installation is confined to this CI VM.
+
+The new job requires the actual namespace/resource/source-read-only probe
+and a real four-gate repair on an intentionally benign synthetic bug.
+It verifies baseline exit 42, candidate regression, security and
+independent-check success, unchanged original source bytes and schema-3
+ledger compatibility. It fails if either the probe or fixture fails.
+The original offline matrix retains its informational probe, separately
+from mandatory sandbox acceptance. Required checks in repository branch
+protection have not been configured by this change.
+
+Three additional regression methods cover diagnostic outcomes; 98 pinned
+and 107 complete methods are required per Python environment.
+Consult the exact-commit CI jobs for actual results. If the mandatory
+job fails, do not use the backend operationally or weaken host policy
+to force a pass. A separately provisioned, reviewed Linux runtime may
+be necessary. No comprehensive hostile-workload containment, aggregate
+cgroup quotas, independent security audit or production acceptance is
+claimed. Release disposition remains HOLD.
