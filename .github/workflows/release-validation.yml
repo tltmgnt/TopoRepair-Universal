@@ -193,7 +193,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: tltmgnt/Grok-HedgeOps-DTI
-          ref: 7f8b2ce1542ddb324564bd10d747f9bf390d6c10
+          ref: adff76e8ccdd80601145155274b1efc76a45cafc
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
@@ -203,10 +203,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 7f8b2ce1542ddb324564bd10d747f9bf390d6c10
+          test "$(git rev-parse HEAD)" = adff76e8ccdd80601145155274b1efc76a45cafc
           test "$(git hash-object requirements.txt)" = 1344442228ec8ce7194b12d39ebd6c1f52a9f3b6
           test "$(git hash-object requirements-dev.txt)" = 4c0f959a73bd06c0c4d1cadd8d54b3d7e963ed5e
-          test "$(git hash-object scripts/check_dependency_policy.py)" = 26553d5375c441bef978f17693f64046288518a2
+          test "$(git hash-object scripts/check_dependency_policy.py)" = 7508c25c4f512f97cfde8bcccdf0bdba0901dca7
           test ! -d .github/workflows
           test -d .github/workflows-paused
           python -m venv "$RUNNER_TEMP/hedgeops-venv"
