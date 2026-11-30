@@ -8,6 +8,7 @@ import sqlite3
 from toporepair import ACTIONS, canonical, digest, strict_json
 from adapters import ENDPOINTS
 from repair import GATES
+from collaboration import verify as verify_panel
 
 ZERO = '0' * 64
 REASONS = ('incorrect-evidence', 'security-finding', 'superseded', 'manual-review')
@@ -83,6 +84,56 @@ def summarize(packet):
             'suggestion': report['suggestion'], 'status': report['status']}
 
 
+def validate_summary(row):
+    """Enforce the stored allowlist even when replaying existing events."""
+    if not isinstance(row, dict) or not is_hash(row.get('evidence_sha256')):
+        raise ValueError('invalid stored summary')
+    common = {'kind', 'evidence_sha256', 'status'}
+    kind, status = row.get('kind'), row.get('status')
+    if kind == 'repair':
+        success = status == 'candidate-review-required'
+        fields = common | {'plan_sha256', 'gates'}
+        if success:
+            fields |= {'patch_sha256', 'candidate_sha256'}
+        if (status not in ('failed', 'candidate-review-required') or set(row) != fields
+                or not is_hash(row['plan_sha256'])
+                or (success and not all(is_hash(row[key]) for key in ('patch_sha256', 'candidate_sha256')))):
+            raise ValueError('invalid stored repair')
+        gates = row['gates']
+        if not isinstance(gates, dict) or set(gates) != set(STEPS):
+            raise ValueError('invalid stored gates')
+        failed = False
+        for step in STEPS:
+            state = gates[step]
+            if state not in (('blocked',) if failed else ('passed', 'failed')):
+                raise ValueError('invalid stored gate sequence')
+            failed = failed or state == 'failed'
+        if success == failed:
+            raise ValueError('invalid stored outcome')
+    elif kind == 'advisory':
+        if (set(row) != common | {'provider', 'model_sha256', 'category', 'suggestion'}
+                or not isinstance(row['provider'], str) or row['provider'] not in ENDPOINTS
+                or not is_hash(row['model_sha256']) or row['category'] not in ACTIONS
+                or row['suggestion'] not in ACTIONS or status != 'advisory-review-required'):
+            raise ValueError('invalid stored advisory')
+    elif kind == 'panel':
+        if (set(row) != common | {'incident_sha256', 'request_sha256'}
+                or not is_hash(row['incident_sha256']) or not is_hash(row['request_sha256'])
+                or status not in ('aligned-review-required', 'disagreement-review-required', 'incomplete-review-required')):
+            raise ValueError('invalid stored panel')
+    else:
+        raise ValueError('unknown stored summary kind')
+    return row
+
+
+def panel_summary(request, packet):
+    verify_panel(request, packet)
+    report = packet['report']
+    return validate_summary({'kind': 'panel', 'evidence_sha256': packet['sha256'],
+                             'incident_sha256': report['incident_sha256'],
+                             'request_sha256': report['request_sha256'], 'status': report['status']})
+
+
 class Ledger:
     def __init__(self, path):
         self.db = sqlite3.connect(path, timeout=10, isolation_level=None)
@@ -104,7 +155,7 @@ class Ledger:
                 raise ValueError('invalid event payload')
             identity = payload['evidence_sha256']
             if event['operation'] == 'record' and identity not in records:
-                records[identity] = payload
+                records[identity] = validate_summary(payload)
             elif (event['operation'] == 'revoke' and set(payload) == {'evidence_sha256', 'reason'} and
                   identity in records and identity not in revoked and payload['reason'] in REASONS):
                 revoked[identity] = payload['reason']
@@ -140,7 +191,10 @@ class Ledger:
             raise
 
     def record(self, packet, expected_head):
-        return self._append('record', summarize(packet), expected_head)
+        return self._append('record', validate_summary(summarize(packet)), expected_head)
+
+    def record_panel(self, request, packet, expected_head):
+        return self._append('record', panel_summary(request, packet), expected_head)
 
     def revoke(self, identity, reason, expected_head):
         if not is_hash(identity) or reason not in REASONS:
@@ -156,6 +210,9 @@ def main():
     sub.add_parser('verify')
     record = sub.add_parser('record')
     record.add_argument('packet', type=Path)
+    panel = sub.add_parser('record-panel')
+    panel.add_argument('request', type=Path)
+    panel.add_argument('packet', type=Path)
     revoke = sub.add_parser('revoke')
     revoke.add_argument('evidence_sha256')
     revoke.add_argument('reason', choices=REASONS)
@@ -173,6 +230,9 @@ def main():
                 if len(data) > MAX_PACKET:
                     raise ValueError('packet exceeds limit')
                 result = {'head': ledger.record(strict_json(data), args.head)}
+            elif args.operation == 'record-panel':
+                from collaboration import read_json
+                result = {'head': ledger.record_panel(read_json(args.request), read_json(args.packet), args.head)}
             elif args.operation == 'revoke':
                 result = {'head': ledger.revoke(args.evidence_sha256, args.reason, args.head)}
             else:
