@@ -275,3 +275,111 @@ jobs:
               raise SystemExit("native MathOS scoped replay failed")
           print("Scoped Python symbolic evidence replay passed; Lean and independent mathematical review remain pending.")
           PY
+
+  native-hedgeops-compiler:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'implementation/tru-20-release-candidate')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tltmgnt/Grok-HedgeOps-DTI
+          ref: adff76e8ccdd80601145155274b1efc76a45cafc
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Install exact reviewed compiler wheel
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = adff76e8ccdd80601145155274b1efc76a45cafc
+          python -m venv "$RUNNER_TEMP/uv-review"
+          printf '%s\n' 'uv==0.13.5 --hash=sha256:fa8d26e08e34c29c0c4e820cf3181757086d547240b4f4d31ff1d8bd810ca946' > "$RUNNER_TEMP/uv-review.txt"
+          "$RUNNER_TEMP/uv-review/bin/python" -m pip install --require-hashes --only-binary=:all: --no-deps -r "$RUNNER_TEMP/uv-review.txt"
+          "$RUNNER_TEMP/uv-review/bin/uv" --version
+      - name: Require native lock compiler replay without updating files
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$RUNNER_TEMP/uv-review/bin:/usr/bin:/bin"
+          python scripts/lock_dependencies.py --check
+          git diff --exit-code -- requirements.txt requirements-dev.txt
+
+  native-hedgeops-source-trust:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'implementation/tru-20-release-candidate')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tltmgnt/Grok-HedgeOps-DTI
+          ref: adff76e8ccdd80601145155274b1efc76a45cafc
+          path: hedgeops
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tltmgnt/MathOS
+          ref: 65f3925ea9c98acc8b54774c72d4300766ffdbf3
+          path: mathos-workbench
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tltmgnt/MathOS
+          ref: 6fd704460f6db1f028ce65cf4e56aea6961910b3
+          path: mathos-baseline
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Verify reviewed Git identities and derive SHA-256 source inventory
+        working-directory: hedgeops
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = adff76e8ccdd80601145155274b1efc76a45cafc
+          test "$(git -C ../mathos-baseline rev-parse HEAD)" = 6fd704460f6db1f028ce65cf4e56aea6961910b3
+          test "$(git -C ../mathos-workbench rev-parse HEAD)" = 65f3925ea9c98acc8b54774c72d4300766ffdbf3
+          python -I -B - <<'PY'
+          import hashlib
+          import pathlib
+          import subprocess
+          import sys
+          sys.path.insert(0, str(pathlib.Path.cwd() / "tools"))
+          import unified_verification as u
+          def check(root, pins):
+              for name, expected in sorted(pins.items()):
+                  path = root / name
+                  assert path.resolve() == path and path.is_file(), name
+                  data = path.read_bytes()
+                  assert len(data) <= u.MAX_BYTES, name
+                  actual = subprocess.check_output(["git", "hash-object", str(path)], text=True).strip()
+                  assert actual == expected, name
+                  print("TRU24-SOURCE", expected, hashlib.sha256(data).hexdigest(), name, flush=True)
+          root = pathlib.Path.cwd()
+          mathos = (root / "../mathos-baseline").resolve()
+          check(root, u.HEDGEOPS)
+          check(mathos, u.MATHOS)
+          patch = root / "docs/patches/mathos-strict-entailment.patch"
+          assert hashlib.sha256(patch.read_bytes()).hexdigest() == "eee3009e94106c9508ac8d1abb5dbabfa4d9498746b60e01c3cfc3923c184777"
+          subprocess.run(["git", "-C", str(mathos), "apply", "--check", str(patch)], check=True)
+          subprocess.run(["git", "-C", str(mathos), "apply", str(patch)], check=True)
+          check(mathos, {name: sha for name, sha in u.CANDIDATE.items() if sha != u.MATHOS[name]})
+          print("SHA-256 inventory derived from exact reviewed source and local patch; no independent approval.")
+          PY
+      - name: Exercise native pinned-source trust tests without skips
+        working-directory: hedgeops
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MATHOS_CHECKOUT="$(realpath ../mathos-workbench)"
+          python -I -B - <<'PY'
+          import pathlib
+          import sys
+          import unittest
+          sys.path.insert(0, str(pathlib.Path.cwd()))
+          suite = unittest.TestLoader().discover("tests", pattern="test_tga_source_trust.py")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.testsRun != 6 or not result.wasSuccessful() or result.skipped:
+              raise SystemExit("native source trust regression rejected")
+          PY
