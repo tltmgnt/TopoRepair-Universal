@@ -626,3 +626,296 @@ Release remains HOLD. No changes to the target repositories, real
 provider calls, installations, workflow activation or deployment were
 performed. The next priority is running the complete profile on an
 external trusted runner, not adding more unchecked features.
+
+
+## TRU-13 — expanded provider interoperability and transport hardening
+
+TRU-12 completed its external Linux Python 3.10, 3.12 and 3.13 matrix
+(run 46502046946), with 74 complete and 65 pinned tests per environment.
+PR #1 was subsequently merged. TRU-13 is developed on a new review branch.
+
+Three additional opt-in chat-completion adapters extend the four existing
+adapters. These are narrow text-response contracts, not certified model
+compatibility:
+
+| Provider | HTTPS destination | Credential |
+|---|---|---|
+| DeepSeek | api.deepseek.com/chat/completions | DEEPSEEK_API_KEY |
+| Mistral | api.mistral.ai/v1/chat/completions | MISTRAL_API_KEY |
+| Qwen | dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions | DASHSCOPE_INTL_API_KEY |
+
+Qwen is restricted to the documented legacy Singapore shared endpoint.
+Use only a key authorized for that region and review data residency,
+provider availability and retention before opting in. Alibaba recommends
+migration to workspace-specific domains, which are not supported here.
+Meta, Hugging Face and local profiles remain offline-only. Model-specific
+reasoning or non-text response variants may be rejected. The transport now
+also rejects nonallowlisted host/path combinations before connecting.
+
+References:
+- https://api-docs.deepseek.com/api/create-chat-completion/
+- https://docs.mistral.ai/api/endpoint/chat
+- https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope
+- https://www.alibabacloud.com/help/en/model-studio/error-code-start
+
+All requests remain one-shot, explicitly opt-in, advisory-only and limited
+to a fixed prompt plus diagnostic category. Credentials are selected by
+provider. No live API calls, secrets, package installs, or deployment are
+needed for the offline tests. The three additional test methods cover
+endpoint/credential isolation, preconnection rejection, and ledger
+compatibility; the existing round-trip test now exercises all seven
+providers. The new profile expects 68 pinned and 77 total methods across
+the existing Python matrix. Consult the new PR's CI logs for actual results.
+Live smoke tests require separately approved credentials and spending,
+and independent security review and production approval remain pending.
+Release disposition remains HOLD.
+
+
+## TRU-14 — controlled hosted and local model gateway
+
+The hosted adapter registry now has eight HTTPS routes; a separate,
+explicitly enabled local Ollama adapter adds a ninth request path.
+All ten offline response profiles are preserved.
+
+- Hugging Face Inference Providers: fixed HTTPS endpoint
+  `router.huggingface.co/v1/chat/completions`, with the `HF_TOKEN`
+  credential. Supply a reviewed model identifier of the form
+  `organization/model:provider`. This gateway currently accepts
+  the explicit provider suffixes `together`, `novita` and
+  `deepinfra`; automatic, fastest and cheapest selection are refused.
+  This restricts the routing request, not the upstream service's
+  behavior. Verify current model availability, routing and data policies
+  before use. Meta Llama models may be used through this route if
+  available; there is no separate Meta-hosted API adapter.
+- Local Ollama: fixed HTTP loopback address `127.0.0.1:11434`,
+  path `/v1/chat/completions`, separate `--allow-local` consent.
+  No cloud credential is read or transmitted. The operator must
+  independently verify the daemon, installed model and local-only
+  configuration. A loopback connection does not establish that the
+  daemon cannot forward requests to a remote service; disable cloud
+  features and enforce outbound isolation if offline operation is required.
+- Both paths accept only the existing diagnostic-category prompt and
+  strictly parsed advisory responses. Responses remain limited to
+  256 KiB, redirects and retries are disabled, and execution authorization
+  remains false. Persistent evidence stores a model hash rather than
+  the full model ID.
+
+Example operator-approved requests (potentially billable for hosted
+inference; not executed in this development cycle):
+
+```sh
+python adapters.py huggingface 'organization/model:together' resolve-dependencies --allow-live
+python adapters.py local 'llama:8b' resolve-dependencies --allow-local
+```
+
+The hosted model identifier above is a placeholder, not a claim that
+a particular model is currently served. Local examples require an
+already provisioned, trusted Ollama service.
+
+Contract references:
+- https://huggingface.co/docs/inference-providers/tasks/chat-completion
+- https://huggingface.co/docs/inference-providers/providers
+- https://docs.ollama.com/api/openai-compatibility
+- https://docs.ollama.com/api/authentication
+
+TRU-13 GitHub Actions run 46506347347 concluded successfully.
+TRU-14 adds five regression methods and expands the expected pinned
+profile to 73 tests and the complete suite to 82 tests per Python
+environment. See PR #2 for actual CI results. No model requests,
+credentials, deployment, or direct Meta API compatibility testing
+were performed. Independent security assessment, actual live
+compatibility and production approval remain pending. Release
+disposition: HOLD.
+
+
+## TRU-15 — security assurance and authenticated evidence receipts
+
+See [Security assurance and release trust boundaries](SECURITY_ASSURANCE.md)
+for the engineering threat review and residual risks. A new offline
+release_receipt.py utility can create and verify a domain-separated
+HMAC-SHA-256 receipt for a separately reviewed release report. It requires
+an explicit full review commit, an independently reviewed report digest,
+and a private operator-held 32-byte key. It does not generate production
+keys, sign on behalf of independent reviewers, attest GitHub provenance,
+establish freshness, or authorize release.
+
+Seven new regression methods exercise wrong keys, forged tags, rehashed
+reports, cross-commit reuse, Boolean/numeric substitutions, scope and key
+validation, and private key file handling. The pinned profile now
+requires 80 tests across ten suites and 18 pinned files; the full
+regression gate requires 89 tests. Actual results are recorded by
+the GitHub Actions workflow. Fixture keys are not operational credentials.
+
+TRU-14 CI run 46507310377 passed on all three Python environments.
+Independent audit, external isolation, live provider compatibility, native
+target validation and licensing/maintainer acceptance remain outstanding.
+No production secrets or model requests are used by this cycle.
+Release disposition remains HOLD.
+
+
+## TRU-16 — supply chain assurance and reproducible source candidates
+
+The new supply_chain.py utility produces a deterministic uncompressed ZIP
+containing exactly nine selected Python source modules plus MANIFEST.json.
+The manifest records the reviewed commit identifier supplied by the operator,
+per-file byte counts and SHA-256 digests, and static direct-import roots
+classified as local or Python standard library. Unreviewed third-party
+direct imports, relative imports, oversized files and symlinked input
+files are rejected. This inventory is not a complete SBOM, transitive or
+dynamic import analysis, vulnerability assessment, or package license audit.
+
+ZIP members have fixed order, timestamps, and permissions. Verification
+requires a separately trusted expected archive SHA-256 and expected commit,
+checks the member list and size/encoding limits, and reconstructs the
+archive exactly from its selected source bytes. No extraction or execution
+is involved. The claimed commit is not independently proven by the
+archive; CI supplies its checked-out Git HEAD. A digest obtained from the
+same untrusted download is not a trust anchor. The build command refuses
+an existing output and outputs inside the source directory.
+
+Example in a trusted checkout (replace EXPECTED_SHA256 with a separately
+reviewed digest for an actual verification):
+
+```sh
+out="$(mktemp -d)"
+commit="$(git rev-parse HEAD)"
+python supply_chain.py build "$out/candidate.zip" --commit "$commit"
+python supply_chain.py verify "$out/candidate.zip" --commit "$commit" --expected-sha256 EXPECTED_SHA256
+```
+
+The archive intentionally excludes tests, release runners, workflows,
+credentials, data and unrelated files. It is a scoped source candidate,
+not an installable or licensed distribution. No package publication,
+release tag, third-party dependency installation or target deployment is
+authorized. The manifest always reports HOLD and false execution and
+publication authorization. License/redistribution review remains pending.
+
+The updated Python matrix constructs two independent ZIP candidates,
+compares their bytes, and verifies the archive against the current
+checked-out commit and computed SHA-256. This tests local reproducibility,
+not independently authenticated provenance. No artifact is uploaded or
+published by the workflow. Eight new regression methods cover malformed
+archives, duplicate/extra/traversal names, wrong commit/digest, forged
+manifest, unreviewed imports, size limits and symlink rejection.
+The new pinned profile contains 20 files and 88 required tests;
+the complete suite requires 97 tests per environment. Consult CI for
+actual results. TRU-15 run 46521013502 was successful. Live model
+validation, native target acceptance, external isolation, independent
+security assessment and licensing/maintainer approval remain outstanding.
+
+
+## TRU-17 — required runtime isolation mode
+
+The opt-in Linux isolation backend runs approved gate scripts through
+a fixed system Bubblewrap/prlimit/Python runtime. It requests separate
+user, PID, network, IPC and UTS namespaces, read-only source and
+runtime mounts, private bounded scratch space, reduced environment
+and per-process resource limits. No root execution or host fallback
+is permitted in this mode.
+
+```sh
+python isolation.py --probe
+python repair.py /path/to/source plan.json --approve-sha256 REVIEWED_PLAN_SHA256 --allow-run --require-isolation
+```
+
+The probe must succeed on the intended unprivileged Linux runtime
+before operational use; it is not an independent security audit.
+The system Python is not the selected CI Python matrix interpreter.
+The schema-3 repair report and minimized ledger record retain the
+requested isolation mode. Schema-1/2 records and the legacy trusted
+host execution mode remain distinct. External cgroup, filesystem,
+network and kernel assurance remain required; see SECURITY_ASSURANCE.md.
+
+Seven additional regression methods test command restrictions,
+backend unavailability, timeout/nonmatching exits, no host fallback,
+and evidence schema handling. Most enforcement tests use mocked
+backend execution. The updated profile requires 95 pinned and 104
+complete regression tests per environment, with 22 source/test pins.
+The candidate archive now includes ten source modules. CI attempts a
+separate actual runtime capability probe without installing system
+packages or weakening namespace restrictions. Its warning path is
+not a passed isolation acceptance gate. Bubblewrap was unavailable
+in the local environment. Consult CI logs for actual test and probe
+results. No production secrets, live requests, deployment or release
+approval occurred. Release disposition remains HOLD.
+
+
+## TRU-18 — mandatory sandbox infrastructure acceptance
+
+TRU-17's offline CI (run 46523027335) passed 104 tests per runtime,
+but all three actual Bubblewrap capability probes returned false. Those
+logs did not identify the root cause. The probe now reports one of
+runtime-missing, runtime-rejected, backend-or-probe-nonzero, probe-timeout,
+probe-error or passed, without exposing raw host errors. A nonzero
+backend/probe result does not identify a specific kernel or package fault.
+
+A separate mandatory sandbox-acceptance job in release-validation.yml
+provisions Bubblewrap from the Ubuntu 24.04 package repository on a
+disposable hosted VM, records installed package versions, and uses the
+unprivileged system Python. Ubuntu 24.04 was selected for its supported
+Bubblewrap options; no kernel security settings or AppArmor profiles
+are disabled or relaxed. No arbitrary user-provided scripts, production
+credentials or live model requests are used. Package versions are
+recorded rather than immutable; this does not certify the supply chain
+of the host runtime. Package installation is confined to this CI VM.
+
+The new job requires the actual namespace/resource/source-read-only probe
+and a real four-gate repair on an intentionally benign synthetic bug.
+It verifies baseline exit 42, candidate regression, security and
+independent-check success, unchanged original source bytes and schema-3
+ledger compatibility. It fails if either the probe or fixture fails.
+The original offline matrix retains its informational probe, separately
+from mandatory sandbox acceptance. Required checks in repository branch
+protection have not been configured by this change.
+
+Three additional regression methods cover diagnostic outcomes; 98 pinned
+and 107 complete methods are required per Python environment.
+Consult the exact-commit CI jobs for actual results. If the mandatory
+job fails, do not use the backend operationally or weaken host policy
+to force a pass. A separately provisioned, reviewed Linux runtime may
+be necessary. No comprehensive hostile-workload containment, aggregate
+cgroup quotas, independent security audit or production acceptance is
+claimed. Release disposition remains HOLD.
+
+
+## TRU-19 — sandbox acceptance diagnostics and runner migration
+
+TRU-18 run 46523889684: all three offline regression jobs succeeded
+(107 complete / 98 pinned tests per environment). The dedicated
+sandbox-acceptance job installed Bubblewrap 0.9.0-1ubuntu0.3
+successfully on Ubuntu 24.04, but the capability probe returned
+backend-or-probe-nonzero; the actual repair fixture was skipped.
+The exact setup failure was not identified. Ubuntu's AppArmor user
+namespace policy is a plausible explanation, not a confirmed diagnosis.
+
+The dedicated acceptance job now explicitly selects the supported
+Ubuntu 26.04 hosted VM image. It still installs the distribution
+Bubblewrap package, records its version, and requires the real probe
+and four-gate fixture. It reports selected namespace-related sysctl
+values read-only when available; no sysctl writes, AppArmor profile
+changes, privilege elevation of gate scripts or fallback execution
+are introduced. The ordinary Python 3.10/3.12/3.13 offline matrix
+remains on Ubuntu 24.04.
+
+The fixed benign probe now checks six namespace identities (network,
+PID, user, mount, IPC and UTS), all six configured resource limits,
+source-write rejection, scratch writes, absence of the hosted runner
+home and effective capabilities. Distinct exit codes 81 through 86
+classify these control-check failures, while other nonzero exits remain
+generic. These codes are diagnostic hints, not authenticated proof
+of isolation or exhaustive coverage. Two extra offline tests verify
+the diagnostic mapping and compile the fixed probe source. The new
+required profile is 100 pinned tests and 109 complete tests.
+
+References:
+- https://docs.github.com/en/actions/reference/runners/github-hosted-runners
+- https://manpages.ubuntu.com/manpages/noble/man1/bwrap.1.html
+- https://lists.ubuntu.com/archives/noble-changes/2024-September/041745.html
+
+CI results must be checked at the exact review commit. A failed
+dedicated acceptance job remains a blocker; the correct remediation
+may be separately provisioned and independently reviewed infrastructure.
+A successful scoped fixture would not establish hostile-code containment,
+aggregate cgroup limits, native target validation, live model
+interoperability, or independent production certification. The branch
+protection policy is unchanged. Release disposition remains HOLD.

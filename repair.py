@@ -11,6 +11,7 @@ import sys
 import tempfile
 
 from toporepair import canonical, candidate, digest, strict_json
+import isolation
 
 GATES = ("regression", "security", "independent-check")
 BASELINE_FAILURE = 42
@@ -76,7 +77,7 @@ def load_plan(root, plan):
     return baseline, {**baseline, target: updated}, patch
 
 
-def run_gate(snapshot, script, expected):
+def run_gate(snapshot, script, expected, *, require_isolation=False):
     with tempfile.TemporaryDirectory(prefix="tru-repair-") as tmp:
         root = Path(tmp) / "source"
         root.mkdir()
@@ -89,10 +90,13 @@ def run_gate(snapshot, script, expected):
         env = {"PATH": os.defpath, "HOME": str(home), "TMPDIR": str(home),
                "PYTHONNOUSERSITE": "1", "PYTHONDONTWRITEBYTECODE": "1"}
         try:
-            result = subprocess.run([sys.executable, "-B", script], cwd=root, env=env,
-                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                    stderr=subprocess.DEVNULL, timeout=TIMEOUT, check=False)
-        except (OSError, subprocess.TimeoutExpired):
+            if require_isolation:
+                exit_code = isolation.execute(root, script, TIMEOUT)
+            else:
+                exit_code = subprocess.run([sys.executable, "-B", script], cwd=root, env=env,
+                                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                           stderr=subprocess.DEVNULL, timeout=TIMEOUT, check=False).returncode
+        except (OSError, ValueError, subprocess.TimeoutExpired):
             return {"status": "failed", "reason": "runner-error-or-timeout"}
         observed = {}
         for path in root.rglob("*"):
@@ -105,11 +109,13 @@ def run_gate(snapshot, script, expected):
                 observed[name] = path.read_bytes()
         if observed != snapshot:
             return {"status": "failed", "reason": "workspace-mutated"}
-        return {"status": "passed" if result.returncode == expected else "failed",
-                "exit_code": result.returncode, "expected_exit_code": expected}
+        return {"status": "passed" if exit_code == expected else "failed",
+                "exit_code": exit_code, "expected_exit_code": expected}
 
 
-def repair(root, plan, approved_sha256, *, allow_run=False):
+def repair(root, plan, approved_sha256, *, allow_run=False, require_isolation=False):
+    if type(require_isolation) is not bool:
+        raise ValueError("explicit isolation policy required")
     if allow_run is not True or digest(canonical(plan)) != approved_sha256:
         raise ValueError("explicit approval of exact plan required")
     baseline, updated, patch = load_plan(root, plan)
@@ -117,12 +123,14 @@ def repair(root, plan, approved_sha256, *, allow_run=False):
     steps += [(gate, updated, plan["gates"][gate], 0) for gate in GATES]
     results = {}
     for gate, snapshot, script, expected in steps:
-        results[gate] = (run_gate(snapshot, script, expected) if all(
+        results[gate] = (run_gate(snapshot, script, expected, require_isolation=require_isolation) if all(
             row["status"] == "passed" for row in results.values()) else {"status": "blocked"})
     passed = all(row["status"] == "passed" for row in results.values())
     report = {"schema": 2, "plan_sha256": approved_sha256, "results": results,
               "status": "candidate-review-required" if passed else "failed",
               "execution_authorized": False}
+    if require_isolation:
+        report.update(schema=3, execution_mode=isolation.MODE)
     if passed:
         report.update(patch=patch, patch_sha256=digest(patch),
                       candidate_sha256=sha(updated[plan["target"]]))
@@ -135,13 +143,14 @@ def main():
     parser.add_argument("plan", type=Path)
     parser.add_argument("--approve-sha256", required=True)
     parser.add_argument("--allow-run", action="store_true")
+    parser.add_argument("--require-isolation", action="store_true", help="Require Linux Bubblewrap; never fall back")
     args = parser.parse_args()
     try:
         with args.plan.open("rb") as stream:
             raw = stream.read(MAX_FILE + 1)
         if len(raw) > MAX_FILE:
             raise ValueError("plan too large")
-        result = repair(args.source, strict_json(raw), args.approve_sha256, allow_run=args.allow_run)
+        result = repair(args.source, strict_json(raw), args.approve_sha256, allow_run=args.allow_run, require_isolation=args.require_isolation)
         print(json.dumps(result, indent=2))
         return 0 if result["report"]["status"] == "candidate-review-required" else 1
     except (OSError, ValueError, TypeError, RecursionError):

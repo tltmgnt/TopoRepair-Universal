@@ -6,8 +6,9 @@ import re
 import sqlite3
 
 from toporepair import ACTIONS, canonical, digest, strict_json
-from adapters import ENDPOINTS
+from adapters import LIVE_PROVIDERS, model_allowed
 from repair import BASELINE_FAILURE, GATES
+from isolation import MODE
 from collaboration import verify as verify_panel
 
 ZERO = '0' * 64
@@ -25,11 +26,15 @@ def summarize(packet):
         raise ValueError('invalid evidence envelope')
     report, identity = packet['report'], packet['sha256']
     if (not isinstance(report, dict) or not is_hash(identity) or digest(canonical(report)) != identity
-            or type(report.get('schema')) is not int or report['schema'] not in (1, 2)
+            or type(report.get('schema')) is not int or report['schema'] not in (1, 2, 3)
             or report.get('execution_authorized') is not False):
         raise ValueError('invalid evidence integrity or scope')
     if 'plan_sha256' in report:
         base = {'schema', 'plan_sha256', 'results', 'status', 'execution_authorized'}
+        if report['schema'] == 3:
+            base.add('execution_mode')
+            if report.get('execution_mode') != MODE:
+                raise ValueError('invalid required isolation mode')
         status = report['status']
         if status not in ('failed', 'candidate-review-required') or not is_hash(report['plan_sha256']):
             raise ValueError('invalid repair report')
@@ -42,7 +47,7 @@ def summarize(packet):
         states, failed = {}, False
         for step in STEPS:
             row = results[step]
-            expected = (BASELINE_FAILURE if report['schema'] == 2 else 1) if step == STEPS[0] else 0
+            expected = (BASELINE_FAILURE if report['schema'] in (2, 3) else 1) if step == STEPS[0] else 0
             if not isinstance(row, dict):
                 raise ValueError('invalid gate')
             state = row.get('status')
@@ -66,8 +71,10 @@ def summarize(packet):
             raise ValueError('inconsistent repair outcome')
         summary = {'kind': 'repair', 'evidence_sha256': identity, 'plan_sha256': report['plan_sha256'],
                    'status': status, 'gates': states}
-        if report['schema'] == 2:
-            summary['repair_schema'] = 2
+        if report['schema'] in (2, 3):
+            summary['repair_schema'] = report['schema']
+        if report['schema'] == 3:
+            summary['execution_mode'] = MODE
         if success:
             if (not isinstance(report['patch'], str) or not report['patch'] or
                     not is_hash(report['patch_sha256']) or digest(report['patch']) != report['patch_sha256'] or
@@ -77,9 +84,9 @@ def summarize(packet):
         return summary
     if report['schema'] != 1 or set(report) != {'schema', 'provider', 'model', 'diagnostic_category', 'suggestion', 'status', 'execution_authorized'}:
         raise ValueError('unsupported report kind')
-    if (report['provider'] not in ENDPOINTS or report['diagnostic_category'] not in ACTIONS or
+    if (not isinstance(report['provider'], str) or report['provider'] not in LIVE_PROVIDERS or report['diagnostic_category'] not in ACTIONS or
             report['suggestion'] not in ACTIONS or report['status'] != 'advisory-review-required' or
-            not isinstance(report['model'], str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}', report['model'])):
+            not model_allowed(report['provider'], report['model'])):
         raise ValueError('invalid advisory report')
     return {'kind': 'advisory', 'evidence_sha256': identity, 'provider': report['provider'],
             'model_sha256': digest(report['model']), 'category': report['diagnostic_category'],
@@ -96,9 +103,13 @@ def validate_summary(row):
         success = status == 'candidate-review-required'
         fields = common | {'plan_sha256', 'gates'}
         if 'repair_schema' in row:
-            if type(row['repair_schema']) is not int or row['repair_schema'] != 2:
+            if type(row['repair_schema']) is not int or row['repair_schema'] not in (2, 3):
                 raise ValueError('invalid stored repair schema')
             fields.add('repair_schema')
+            if row['repair_schema'] == 3:
+                fields.add('execution_mode')
+                if row.get('execution_mode') != MODE:
+                    raise ValueError('invalid stored isolation mode')
         if success:
             fields |= {'patch_sha256', 'candidate_sha256'}
         if (status not in ('failed', 'candidate-review-required') or set(row) != fields
@@ -118,7 +129,7 @@ def validate_summary(row):
             raise ValueError('invalid stored outcome')
     elif kind == 'advisory':
         if (set(row) != common | {'provider', 'model_sha256', 'category', 'suggestion'}
-                or not isinstance(row['provider'], str) or row['provider'] not in ENDPOINTS
+                or not isinstance(row['provider'], str) or row['provider'] not in LIVE_PROVIDERS
                 or not is_hash(row['model_sha256']) or row['category'] not in ACTIONS
                 or row['suggestion'] not in ACTIONS or status != 'advisory-review-required'):
             raise ValueError('invalid stored advisory')
