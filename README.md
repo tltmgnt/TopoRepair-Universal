@@ -135,3 +135,62 @@ python -m unittest discover -s tests -v
 
 The next stage is explicit opt-in model-provider adapters; the existing
 offline response profiles are not yet live connectors.
+
+
+## Version 0.3 — opt-in model-provider advisory adapters (TRU-03)
+
+Four built-in HTTPS adapters implement narrow single-response text contracts.
+The ten offline response profiles remain supported.
+
+| Provider | Endpoint family | Credential environment variable |
+|---|---|---|
+| OpenAI | Responses | OPENAI_API_KEY |
+| xAI | Chat Completions (legacy compatible models only) | XAI_API_KEY |
+| Anthropic | Messages (API version 2026-10-21) | ANTHROPIC_API_KEY |
+| Google | Gemini generateContent | GEMINI_API_KEY |
+
+The caller must explicitly supply a compatible model ID and one of the six
+enumerated diagnostic categories. By default no request is sent. Example:
+
+```sh
+# With the provider-specific credential already set in your environment:
+python adapters.py openai YOUR_MODEL_ID resolve-dependencies --allow-live
+```
+
+This sends one potentially billable request, not a repair command. Only a
+fixed prompt and diagnostic category are transmitted, not source files,
+logs, repository data or credentials in the prompt. Authentication goes
+only to the selected provider's fixed endpoint. No ambient proxy discovery,
+redirects, retries, tools or background requests are used. The response
+is limited to 256 KiB and requested output to 512 tokens; the socket
+timeout is 30 seconds per blocking operation, not a hard total deadline.
+Token limits are not a dollar spending cap. OpenAI store=false is not
+a guarantee of zero retention. The operator must review provider pricing
+and data policies before opt-in.
+
+Only complete, single-text responses with an allowlisted advisory action
+are accepted. Reasoning items, tool calls, partial outputs and other
+unsupported response shapes are rejected by the existing parser. The
+model's suggestion is never authorization, code, or a patch. The remaining
+six profiles use offline normalization; live endpoint adapters for those
+providers and model-specific compatibility checks are still pending.
+The injectable transport is for trusted callers and mocked tests, not
+untrusted plugins.
+
+Provider API references consulted for request shapes:
+- https://developers.openai.com/api/reference/resources/responses/methods/create
+- https://docs.x.ai/developers/rest-api-reference/inference/chat-completions
+- https://platform.claude.com/docs/en/api/messages/create
+- https://platform.claude.com/docs/en/api/versioning
+- https://ai.google.dev/api/generate-content
+
+Local validation: Python 3.13.5, 22 unittest methods passed, including
+eight new adapter tests. The transport was mocked; no real API calls,
+credentials, provider billing, or workflow activation occurred. These
+are contract fixtures, not verified live model compatibility. Actual
+cross-version execution, provider smoke checks, and independent patch
+validation remain outstanding.
+
+```sh
+python -m unittest discover -s tests -v
+```
