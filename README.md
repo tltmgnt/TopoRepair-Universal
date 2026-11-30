@@ -726,3 +726,28 @@ credentials, deployment, or direct Meta API compatibility testing
 were performed. Independent security assessment, actual live
 compatibility and production approval remain pending. Release
 disposition: HOLD.
+
+
+## TRU-15 — security assurance and authenticated evidence receipts
+
+See [Security assurance and release trust boundaries](SECURITY_ASSURANCE.md)
+for the engineering threat review and residual risks. A new offline
+release_receipt.py utility can create and verify a domain-separated
+HMAC-SHA-256 receipt for a separately reviewed release report. It requires
+an explicit full review commit, an independently reviewed report digest,
+and a private operator-held 32-byte key. It does not generate production
+keys, sign on behalf of independent reviewers, attest GitHub provenance,
+establish freshness, or authorize release.
+
+Seven new regression methods exercise wrong keys, forged tags, rehashed
+reports, cross-commit reuse, Boolean/numeric substitutions, scope and key
+validation, and private key file handling. The pinned profile now
+requires 80 tests across ten suites and 18 pinned files; the full
+regression gate requires 89 tests. Actual results are recorded by
+the GitHub Actions workflow. Fixture keys are not operational credentials.
+
+TRU-14 CI run 46507310377 passed on all three Python environments.
+Independent audit, external isolation, live provider compatibility, native
+target validation and licensing/maintainer acceptance remain outstanding.
+No production secrets or model requests are used by this cycle.
+Release disposition remains HOLD.
