@@ -213,3 +213,53 @@ the corrected candidate require fresh CI. The original three Bandit
 findings remain unresolved; no suppression was added. Lock compiler
 reproduction remains pending. The initial twelve commits were
 followed by this corrective upstream commit and two TRU commits.
+
+
+## TRU-24 — regression closure and native security evidence
+
+Run [46530540166](https://github.com/tltmgnt/TopoRepair-Universal/actions/runs/46530540166)
+at TopoRepair commit 3ed64e5c3defa09016c20d08aaa7ea64f70a7b15 validated
+HedgeOps draft commit adff76e8ccdd80601145155274b1efc76a45cafc.
+All three Python runtimes successfully installed the wheel-only hashed
+development lock and passed native policy and regression checks: 683
+passed and 46 skipped per runtime. The five TopoRepair engineering jobs
+and nine scoped MathOS native tests also passed. Python 3.12 pip-audit
+reported no known vulnerabilities; its Bandit scan failed with the
+original two B102 findings and one B324 finding. The overall workflow
+failed. These are observed results, not independent production approval.
+
+The two dynamic-execution findings occur in deliberately SHA-256-pinned
+source loaders. The original workbench's standard import path admitted
+an ignored shadow package (documented in HedgeOps Cycle 15); merely
+replacing or hiding exec without preserving verified-byte execution
+could reintroduce that defect. No scanner exemptions are added.
+Both findings remain subject to independent source-trust and isolation
+review. The third finding is SHA-1 Git blob identity used as the staging
+trust check in the historical unified runner. Its recorded post-read
+SHA-256 values are not yet separately pinned. Do not relabel SHA-1
+as nonsecurity usage until the independent SHA-256 check is enforced.
+
+Two dedicated CI jobs now supplement the native acceptance checks:
+
+- native-hedgeops-compiler installs the pinned uv 0.13.5 Linux x86-64
+  wheel using PyPI's published SHA-256
+  fa8d26e08e34c29c0c4e820cf3181757086d547240b4f4d31ff1d8bd810ca946,
+  in an isolated virtual environment, and runs the native lock compiler
+  in --check mode. Existing lock files must remain unchanged. No
+  generated lock is applied automatically. Package metadata and index
+  state can change, and a failed replay is an outstanding blocker.
+- native-hedgeops-source-trust checks the exact candidate, historical
+  workbench revision 65f3925ea9c98acc8b54774c72d4300766ffdbf3 and
+  MathOS baseline 6fd704460f6db1f028ce65cf4e56aea6961910b3.
+  It derives SHA-256 pins after checking the existing Git identities,
+  verifies the historical local patch hash and applies that patch
+  only to the disposable CI checkout to derive the two candidate pins.
+  It then requires the six native source-trust regression methods
+  with no skips. The generated inventory is review input, not a
+  replacement for authenticated source provenance or a fix until
+  the checks are integrated into the historical runner.
+
+No native source changes, scanner suppressions, target workflow
+reactivation, paid API calls or deployment are performed in this
+preparation step. Core counts remain 117/108; new jobs are separate
+mandatory-in-workflow checks. Release disposition remains HOLD.
