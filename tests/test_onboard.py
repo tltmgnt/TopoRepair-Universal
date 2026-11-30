@@ -57,7 +57,7 @@ class OnboardTests(unittest.TestCase):
         self.assertIn('scoped-proof-evidence-replay', PROFILES['mathos']['gates'])
         self.assertNotIn('uv-0.13.5-universal-hash-locks', PROFILES['mathos']['gates'])
         self.assertEqual(len(PROFILES['hedgeops']['pins']), 4)
-        self.assertEqual(len(PROFILES['mathos']['pins']), 1)
+        self.assertEqual(len(PROFILES['mathos']['pins']), 2)
 
     def test_ignores_unreviewed_code_without_executing(self):
         (self.root / 'setup.py').write_text('raise RuntimeError("must not run")\n')
