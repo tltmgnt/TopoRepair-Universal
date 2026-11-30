@@ -113,8 +113,31 @@ class IsolationTests(unittest.TestCase):
                 validate_summary(row)
 
     def test_probe_never_converts_backend_failure_to_pass(self):
-        with patch("isolation.execute", side_effect=OSError("unavailable")):
+        with patch("isolation.check_runtime"), patch("isolation.execute", side_effect=OSError("unavailable")) as run:
             self.assertFalse(isolation.probe())
+            run.assert_called_once()
+
+    def test_probe_classifies_missing_and_rejected_runtime(self):
+        for error, status in ((FileNotFoundError("fixture private path"), "runtime-missing"),
+                              (ValueError("fixture private path"), "runtime-rejected"),
+                              (PermissionError("fixture private path"), "runtime-rejected")):
+            with self.subTest(status=status), patch("isolation.check_runtime", side_effect=error), patch("isolation.execute") as run:
+                self.assertEqual(isolation.probe_status(), status)
+                run.assert_not_called()
+
+    def test_probe_classifies_execution_result(self):
+        with patch("isolation.check_runtime"), patch("isolation.execute", side_effect=[0, 1, 42]) as run:
+            self.assertEqual(isolation.probe_status(), "passed")
+            self.assertEqual(isolation.probe_status(), "backend-or-probe-nonzero")
+            self.assertEqual(isolation.probe_status(), "backend-or-probe-nonzero")
+            self.assertEqual(run.call_count, 3)
+
+    def test_probe_classifies_timeout_and_error(self):
+        for error, status in ((subprocess.TimeoutExpired("fixture command", 20), "probe-timeout"),
+                              (OSError("fixture private path"), "probe-error")):
+            with self.subTest(status=status), patch("isolation.check_runtime"), patch("isolation.execute", side_effect=error) as run:
+                self.assertEqual(isolation.probe_status(), status)
+                run.assert_called_once()
 
 
 if __name__ == "__main__":
