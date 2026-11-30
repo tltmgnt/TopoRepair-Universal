@@ -8,8 +8,8 @@ import release_check as release
 
 class ReleaseTests(unittest.TestCase):
     def test_scope_and_expected_counts(self):
-        self.assertEqual(len(release.PINS), 13)
-        self.assertEqual(sum(release.SUITES.values()), 54)
+        self.assertEqual(len(release.PINS), 14)
+        self.assertEqual(sum(release.SUITES.values()), 58)
         self.assertEqual({p for p in release.PINS if p.startswith('tests/')},
                          {'tests/' + name for name in release.SUITES})
 
