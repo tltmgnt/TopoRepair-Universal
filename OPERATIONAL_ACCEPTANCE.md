@@ -362,3 +362,54 @@ exception is made. Consult fresh exact-commit results. Hostile workload
 containment, direct loader operational enforcement, B102 review,
 licensing, live model compatibility and maintainer approval remain
 outstanding. Release disposition remains HOLD.
+
+
+## TRU-27 — native containment validation and operational gate
+
+TRU-26 [run 46533311523](https://github.com/tltmgnt/TopoRepair-Universal/actions/runs/46533311523)
+completed at 41d96e91199065542798d58fa67dc75bf7907c4b with eleven of
+twelve jobs successful. The real native-execution-containment job
+142252711879 passed both the five-test commercial pilot and six-test
+workbench source-trust profiles under Bubblewrap 0.11.1-1ubuntu0.3.
+All core, compiler, source-trust and MathOS jobs succeeded. The
+HedgeOps 3.12 job 142252712135 reported 686 passed and 46 skipped,
+two B102 findings and no known vulnerabilities from pip-audit.
+It failed the static scan; the engineering-only summary passed.
+This scoped execution evidence is not independent security approval.
+
+TRU-27 adds a third exact native containment profile for the eight
+existing workbench loopback HTTP tests. Sixteen distinct source,
+test and HTML files are pinned across the three separate stages
+(5, 9 and 10 members respectively, excluding generated gate scripts).
+The existing trusted test harness starts a temporary loopback server
+inside the isolated network namespace, using pinned native modules
+in its staged import path. It checks HTTP framing, origin/host
+validation, malformed inputs, resource limits, replay, deadlines
+and recovery. It does not certify the production server startup
+loader or an external network service. All nineteen native tests
+must pass without skips in their designated isolated sessions;
+the original two profiles and runtime probe remain mandatory.
+
+The new operational-acceptance job waits for all eight prerequisite
+job groups: offline-validation, sandbox-acceptance,
+release-candidate-acceptance, native-hedgeops-candidate,
+native-mathos, native-hedgeops-compiler, native-hedgeops-source-trust,
+and native-execution-containment. It fails if any group is failed,
+cancelled, skipped or missing; it cannot turn a failing scan green.
+The existing schema-1 engineering summary remains backward compatible.
+The new schema-2 operational summary records exact commit, run and
+attempt, group conclusions and blocked group names, and a canonical
+SHA-256 digest. It remains supplied CI evidence, not authenticated
+provenance. Even an all-green summary never authorizes execution,
+publication or release. Four added regression methods exercise all
+eight groups, invalid rosters, separate engineering/operational
+results and persistent HOLD. The core profile now requires 127
+complete / 118 pinned tests, with 27 pinned files.
+
+No upstream source, scanner policy, workflow activation, branch
+protection or distribution rights are modified. The two B102
+findings are still unresolved, and direct native loader invocations
+remain outside mandatory containment. Independent review of the
+dynamic execution design and enforcement for direct operational
+use remain prerequisites. No live provider calls or deployments.
+Release disposition HOLD. Inspect fresh exact-commit CI results.
