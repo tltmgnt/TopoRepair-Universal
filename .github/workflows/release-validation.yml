@@ -180,3 +180,84 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$SUBJECT_COMMIT"
           python3 -I -B -c 'import sys; sys.path.insert(0, "."); from acceptance import main; main()' --commit "$SUBJECT_COMMIT" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --offline-validation "$OFFLINE_RESULT" --sandbox-acceptance "$SANDBOX_RESULT"
+
+  native-hedgeops:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'implementation/tru-20-release-candidate')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.10', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tltmgnt/Grok-HedgeOps-DTI
+          ref: fe0b73efd7573fad9428341ebe4cac963cd5047c
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Confirm native source and install reviewed wheel-only lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = fe0b73efd7573fad9428341ebe4cac963cd5047c
+          test "$(git hash-object requirements.txt)" = 1344442228ec8ce7194b12d39ebd6c1f52a9f3b6
+          test "$(git hash-object requirements-dev.txt)" = b07629b82345f9ce64851f5801c24ebf8653e91c
+          python -m venv "$RUNNER_TEMP/hedgeops-venv"
+          "$RUNNER_TEMP/hedgeops-venv/bin/python" -m pip install --require-hashes --only-binary=:all: -r requirements-dev.txt
+          "$RUNNER_TEMP/hedgeops-venv/bin/python" -m pip check
+      - name: Native dependency policy and offline regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/hedgeops-home"
+          py="$RUNNER_TEMP/hedgeops-venv/bin/python"
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP/hedgeops-home" PYTHONDONTWRITEBYTECODE=1 "$py" scripts/check_dependency_policy.py
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP/hedgeops-home" PYTHONDONTWRITEBYTECODE=1 "$py" release_check.py --verbose
+      - name: Native static security scan
+        if: matrix.python-version == '3.12'
+        run: |
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP/hedgeops-home" "$RUNNER_TEMP/hedgeops-venv/bin/python" -m bandit -r . -x ./tests,./.venv -ll
+      - name: Native dependency vulnerability audit
+        if: matrix.python-version == '3.12'
+        run: |
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP/hedgeops-home" "$RUNNER_TEMP/hedgeops-venv/bin/python" -m pip_audit
+
+  native-mathos:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'implementation/tru-20-release-candidate')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tltmgnt/MathOS
+          ref: 6fd704460f6db1f028ce65cf4e56aea6961910b3
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Replay native symbolic proof evidence tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 6fd704460f6db1f028ce65cf4e56aea6961910b3
+          test "$(git hash-object tests/test_open_research.py)" = 1faa8f97a51b9a382b580dcac5b515612cc82cf3
+          test "$(git hash-object mathos/memory/open_research.py)" = 561aa159397793b41ef3110f00153c1fe0c1411f
+          test "$(git hash-object mathos/memory/open_affine.py)" = f04905e402765de454a84649178720d311dee515
+          test "$(git hash-object mathos/memory/open_agenda.py)" = b69dc6a26e31ce2d10896817b2213103892b9e06
+          mkdir -p "$RUNNER_TEMP/mathos-home"
+          py="$(command -v python)"
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP/mathos-home" "$py" -I -B -S - <<'PY'
+          import pathlib
+          import sys
+          import unittest
+          sys.path.insert(0, str(pathlib.Path.cwd()))
+          suite = unittest.TestLoader().discover("tests", pattern="test_open_research.py")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if (result.testsRun != 9 or not result.wasSuccessful() or result.skipped
+                  or result.expectedFailures or result.unexpectedSuccesses):
+              raise SystemExit("native MathOS scoped replay failed")
+          print("Scoped Python symbolic evidence replay passed; Lean and independent mathematical review remain pending.")
+          PY
