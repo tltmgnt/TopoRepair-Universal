@@ -194,3 +194,67 @@ validation remain outstanding.
 ```sh
 python -m unittest discover -s tests -v
 ```
+
+
+## Version 0.4 — controlled candidate repair (TRU-04)
+
+The repair runner accepts a trusted source directory and an explicitly
+approved local JSON plan. The plan has exactly five keys:
+
+- `files`: mapping of relative source and gate-script paths to SHA-256
+  digests of their original bytes (include every file needed by the gates).
+- `target`: one of those paths, containing LF-terminated UTF-8 text.
+- `old` and `new`: one unambiguous operator-reviewed literal replacement.
+- `gates`: mapping of regression, security, independent-check to three
+  distinct Python scripts in the manifest, none of which is the target.
+
+Inspect the entire plan, including gate scripts. Compute its canonical
+digest using the repository's strict JSON parser and canonical serializer:
+
+```sh
+python -c 'from pathlib import Path; from toporepair import strict_json, canonical, digest; print(digest(canonical(strict_json(Path("plan.json").read_bytes()))))'
+python repair.py /path/to/trusted/source plan.json --approve-sha256 REVIEWED_PLAN_SHA256 --allow-run
+```
+
+The runner verifies all source fingerprints before staging. It first
+requires the baseline regression script to return exit code 1, then
+requires that same script to return 0 against the candidate. The security
+and independent-check scripts must also return 0. Each runs in a fresh
+temporary source snapshot, with an intentionally limited environment,
+20-second subprocess timeout and no retained stdout/stderr. Unexpected
+file-content changes or additional files in the staged tree fail the gate.
+A failed gate blocks subsequent gates. Only a fully passing run emits a
+unified diff, candidate hash and patch hash in its evidence JSON. The
+original directory is not modified by the runner; the temporary workspaces
+are discarded. The runner never applies a patch, commits, or pushes.
+
+**Trust boundary:** a temporary directory and filtered environment are
+not an operating-system sandbox. Use trusted gate scripts, trusted
+source and a disposable, credential-free runner with external network
+and filesystem isolation. Gate scripts execute Python and could access
+resources available to that process; a timeout is not a guarantee that
+all descendants are terminated. The gate names do not certify the
+quality or independence of their implementation. Exit code 1 on the
+baseline is a convention, not proof of the intended regression; the
+operator must verify what each check actually tests. This runner does
+not itself install dependencies or scan vulnerabilities. A successful
+result remains a review candidate, not authorization to deploy.
+
+Limits: up to 64 files, 1 MiB per file, 8 MiB staged contents, 1 MiB CLI
+plan, simple relative paths and one literal edit. Symlink inputs and
+changed source bytes are rejected. The patch can contain sensitive
+source text, so keep evidence private. The plan digest binds the
+reviewed bytes but is not a cryptographic identity signature.
+
+Local validation on Python 3.13.5: all 30 unittest methods passed,
+including eight new tests covering real subprocess execution against a
+synthetic bug, baseline reproduction, approval, source integrity,
+gate failures, unexpected mutations and timeout. No real provider
+requests, production fixes or CI runs were performed in this cycle.
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+Next: persistent evidence-aware repair history, including explicit
+revocation and independent checkpoint verification.
