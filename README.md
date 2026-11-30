@@ -571,3 +571,58 @@ profile remains pinned to TRU-09; it does not certify this new module.
 The combined suite, external security review, Python matrix and live
 provider checks were not rerun in this cycle. No changes were made to
 HedgeOps or MathOS. No CI workflow was activated or release published.
+
+
+## TRU-11 — integrated release and repository evidence
+
+The release profile now includes onboard.py and its seven tests in the
+pinned source slice at commit 156b9db39ce0f23541984f1aaecfdbcc47a35107.
+The required profile is 16 files and 65 test methods across nine suites.
+The release runner's own nine tests are separate (74 total test methods
+in the repository). These are expected counts, not a new full-suite
+passing result.
+
+Run on a trusted complete checkout:
+
+```sh
+python -B release_check.py
+python -B release_check.py --hedgeops /path/to/Grok-HedgeOps-DTI --mathos /path/to/MathOS
+python -B -m unittest discover -s tests -v
+```
+
+Both target directories must be supplied together, or neither. The staged
+worker runs the pinned test suites, then optionally inspects the selected
+source slices using the pinned onboarding module. The parent checks exact
+suite counts, the presence of both target reports, profile labels, advisory
+status and report digests. It rejects mismatches; a missing checkout
+produces no acceptance report. With neither target, target_scope is
+explicitly "not run". The schema-2 release report retains HOLD and
+execution_authorized=false. Target evidence covers selected source bytes,
+not the whole Git tree, native target tests or proof certification.
+The trusted worker is not independently authenticated by a report hash.
+The runner remains outside its own pin set and is not an OS sandbox.
+
+### Fresh evidence for this cycle
+
+- GitHub connector verified all 16 release-profile file blob IDs at the
+  reference commit.
+- Both target main commits remain equal to the TRU-10 reference commits;
+  all six selected source blob IDs match.
+- Locally reconstructed exact copies of release_check.py,
+  tests/test_release_check.py, onboard.py and tests/test_onboard.py were
+  checked with git hash-object against their GitHub blob IDs.
+- Python 3.13.5: 16/16 focused tests passed (nine runner tests, seven
+  onboarding tests); zero skips. These include mocked worker results,
+  real temporary-file checks and pair-policy tests. This is not an
+  execution of the full 65-test pinned profile.
+- Invoking release_check.py on the incomplete local source slice exited
+  1 and emitted no acceptance report, as required.
+- The complete 74-method suite, combined target invocation on full
+  checkouts and cross-version runtime matrix were not executed. Direct
+  GitHub cloning failed due to DNS; Python 3.10 and 3.12 were unavailable.
+  No new full release digest is claimed.
+
+Release remains HOLD. No changes to the target repositories, real
+provider calls, installations, workflow activation or deployment were
+performed. The next priority is running the complete profile on an
+external trusted runner, not adding more unchecked features.
