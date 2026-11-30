@@ -3,6 +3,7 @@ import argparse
 from graphlib import TopologicalSorter
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 
@@ -18,7 +19,31 @@ def digest(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def validate_json(value, depth=0):
+    """Reject Python-only types, nonfinite numbers and invalid Unicode."""
+    if depth > 64:
+        raise ValueError("JSON nesting limit exceeded")
+    kind = type(value)
+    if kind is dict:
+        for key, item in value.items():
+            if type(key) is not str:
+                raise ValueError("JSON object keys must be strings")
+            validate_json(key, depth + 1)
+            validate_json(item, depth + 1)
+    elif kind is list:
+        for item in value:
+            validate_json(item, depth + 1)
+    elif kind is str:
+        value.encode("utf-8", errors="strict")
+    elif kind is float:
+        if not math.isfinite(value):
+            raise ValueError("nonfinite JSON value")
+    elif value is not None and kind not in (bool, int):
+        raise ValueError("unsupported JSON type")
+
+
 def canonical(value):
+    validate_json(value)
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
@@ -32,7 +57,13 @@ def strict_json(text):
         return result
     def reject(value):
         raise ValueError("nonfinite JSON value")
-    return json.loads(text, object_pairs_hook=pairs, parse_constant=reject)
+    if isinstance(text, bytes):
+        text = text.decode("utf-8", errors="strict")
+    if type(text) is not str:
+        raise ValueError("JSON input must be UTF-8 text")
+    value = json.loads(text, object_pairs_hook=pairs, parse_constant=reject)
+    validate_json(value)
+    return value
 
 
 def topology(graph, changed):
@@ -67,7 +98,7 @@ def classify(log):
 
 def proposal(provider, response):
     """Parse a single completed, tool-free response; never execute model output."""
-    protocol = PROFILES.get(provider)
+    protocol = PROFILES.get(provider) if isinstance(provider, str) else None
     if protocol is None or not isinstance(response, dict):
         raise ValueError("unsupported provider or response")
     try:
@@ -114,7 +145,9 @@ def candidate(source, expected_sha256, old, new):
     """Propose one operator-supplied literal replacement in memory, never write it."""
     if not all(isinstance(x, str) for x in (source, expected_sha256, old, new)):
         raise ValueError("expected text inputs")
-    if digest(source) != expected_sha256 or not old or old == new or source.count(old) != 1:
+    start = source.find(old)
+    if (digest(source) != expected_sha256 or not old or old == new or start < 0
+            or source.find(old, start + 1) >= 0):
         raise ValueError("stale, ambiguous or empty change")
     result = source.replace(old, new, 1)
     return {"source_sha256": expected_sha256, "candidate_sha256": digest(result),
