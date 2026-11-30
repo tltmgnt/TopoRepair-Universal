@@ -955,3 +955,23 @@ are changed. No new TopoRepair test methods are added; 115 complete /
 logs for actual native results. License text identity is not rights
 clearance, and the source-only candidate archive omits licensing
 materials. Production release remains HOLD.
+
+
+## TRU-22 — native validation diagnostics and license-aware candidate
+
+TRU-21 run 46528933411 passed all five engineering jobs and the nine
+native MathOS symbolic evidence tests. The three HedgeOps jobs failed:
+Python 3.10 at a hash-mode CacheControl extra requirement; Python
+3.12/3.13 at the missing active workflows directory in the native
+policy checker. See [the operational register](OPERATIONAL_ACCEPTANCE.md)
+for exact job IDs, remediation requirements and limitations.
+
+Independent native checks now report separately after successful
+locked installation, without bypassing any failure. The schema-2
+source candidate includes the pinned Apache-2.0 LICENSE bytes alongside
+ten source modules. Missing/modified license bytes and unreviewed
+NOTICE paths are rejected. The new profile requires 108 pinned and
+117 complete tests per runtime, with 25 pinned files. This is not
+full license clearance or an upstream fix. No target repository
+modifications, publication, paid API requests or deployment occur;
+release disposition remains HOLD.
