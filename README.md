@@ -938,3 +938,20 @@ approval. All production acceptance requirements remain pending and
 publication and execution authorization are false. See exact-commit CI
 for actual results. No release tag, publication, deployment or live
 model requests are made; release disposition remains HOLD.
+
+
+## TRU-21 — native operational acceptance
+
+The [operational acceptance register](OPERATIONAL_ACCEPTANCE.md) records
+the successful TRU-20 baseline, target-native test scopes, license file
+identities, and independent review requirements. Additional CI jobs
+attempt the original HedgeOps locked dependency, native policy,
+regression and security checks and MathOS's nine-test symbolic evidence
+replay suite on exact reviewed commits. These jobs are distinct from
+the existing aggregate engineering gate; their failures fail the
+overall workflow. No target repositories or their workflow settings
+are changed. No new TopoRepair test methods are added; 115 complete /
+106 pinned tests remain required per runtime. Consult fresh exact-commit
+logs for actual native results. License text identity is not rights
+clearance, and the source-only candidate archive omits licensing
+materials. Production release remains HOLD.
