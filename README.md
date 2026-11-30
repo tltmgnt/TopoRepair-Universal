@@ -975,3 +975,17 @@ NOTICE paths are rejected. The new profile requires 108 pinned and
 full license clearance or an upstream fix. No target repository
 modifications, publication, paid API requests or deployment occur;
 release disposition remains HOLD.
+
+
+## TRU-23 — cross-repository bug resolution candidate
+
+See [the operational register](OPERATIONAL_ACCEPTANCE.md) and
+[HedgeOps draft PR #116](https://github.com/tltmgnt/Grok-HedgeOps-DTI/pull/116).
+The candidate corrects active/paused workflow lookup while preserving
+the existing safety assertions, and retains the CacheControl filecache
+extra with all original hash entries. TopoRepair now validates the
+exact draft candidate separately from its original onboarding pins.
+Compiler reproduction and remaining Bandit findings are unresolved;
+no security exceptions or workflow reactivation are introduced.
+Core counts remain 117 complete and 108 pinned. Review fresh CI
+before accepting any native correction. Release disposition HOLD.
