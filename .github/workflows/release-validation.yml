@@ -70,6 +70,16 @@ jobs:
           cmp "$out/candidate-a.zip" "$out/candidate-b.zip"
           checksum="$(sha256sum "$out/candidate-a.zip" | cut -d' ' -f1)"
           python -I -B -c 'import sys; sys.path.insert(0, "."); from supply_chain import main; main()' verify "$out/candidate-a.zip" --commit "$commit" --expected-sha256 "$checksum"
+      - name: Inspect optional Linux isolation capability (not acceptance)
+        working-directory: tru
+        shell: bash
+        run: |
+          set -euo pipefail
+          if python -I -B isolation.py --probe; then
+            echo "Scoped runtime probe passed; independent isolation review remains required."
+          else
+            echo "::warning::Bubblewrap isolation unavailable or probe failed; isolation acceptance remains pending."
+          fi
       - name: Run complete regression suite with exact count and no skips
         working-directory: tru
         shell: bash
@@ -82,7 +92,7 @@ jobs:
           sys.path.insert(0, str(pathlib.Path.cwd()))
           suite = unittest.TestLoader().discover("tests")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if (result.testsRun != 97 or not result.wasSuccessful() or result.skipped
+          if (result.testsRun != 104 or not result.wasSuccessful() or result.skipped
                   or result.expectedFailures or result.unexpectedSuccesses):
               raise SystemExit("complete regression gate failed")
           PY
