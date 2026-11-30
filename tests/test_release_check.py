@@ -1,3 +1,5 @@
+import hashlib
+import json
 import tempfile
 from pathlib import Path
 import unittest
@@ -8,8 +10,8 @@ import release_check as release
 
 class ReleaseTests(unittest.TestCase):
     def test_scope_and_expected_counts(self):
-        self.assertEqual(len(release.PINS), 14)
-        self.assertEqual(sum(release.SUITES.values()), 58)
+        self.assertEqual(len(release.PINS), 16)
+        self.assertEqual(sum(release.SUITES.values()), 65)
         self.assertEqual({p for p in release.PINS if p.startswith('tests/')},
                          {'tests/' + name for name in release.SUITES})
 
@@ -58,11 +60,53 @@ class ReleaseTests(unittest.TestCase):
     def test_bad_worker_counts_and_failure(self):
         root = Path(__file__).resolve().parents[1]
         for code, output in ((1, '{}'), (0, '{}')):
-            with self.subTest(code=code), patch.object(release.subprocess, 'run') as run:
+            with self.subTest(code=code), patch.object(release, 'stage', return_value={}), patch.object(release.subprocess, 'run') as run:
                 run.return_value.returncode = code
                 run.return_value.stdout = output
                 with self.assertRaises(ValueError):
                     release.audit(root)
+                run.assert_called_once()
+
+    def test_target_pair_policy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a, b = root / 'a', root / 'b'
+            a.mkdir()
+            b.mkdir()
+            self.assertEqual(release.target_paths(), {})
+            self.assertEqual(release.target_paths(a, b), {'hedgeops': a.resolve(), 'mathos': b.resolve()})
+            for pair in ((a, None), (None, b), (a, a)):
+                with self.assertRaises(ValueError):
+                    release.target_paths(*pair)
+
+    def test_worker_requires_complete_bound_advisory_packets(self):
+        def packet(profile):
+            report = {'profile': profile, 'kind': 'repository-onboarding',
+                      'release_disposition': 'HOLD', 'execution_authorized': False}
+            return {'report': report, 'sha256': hashlib.sha256(json.dumps(
+                report, sort_keys=True, separators=(',', ':')).encode()).hexdigest()}
+        targets = {'hedgeops': Path('/a'), 'mathos': Path('/b')}
+        result = {'suites': dict(release.SUITES), 'onboarding': {p: packet(p) for p in targets}}
+        self.assertEqual(release.verify_worker(result, targets)[1], result['onboarding'])
+        with self.assertRaises(ValueError):
+            release.verify_worker(result, {})
+        result['onboarding']['mathos']['sha256'] = '0' * 64
+        with self.assertRaisesRegex(ValueError, 'digest'):
+            release.verify_worker(result, targets)
+        result['onboarding']['mathos'] = packet('hedgeops')
+        with self.assertRaisesRegex(ValueError, 'report'):
+            release.verify_worker(result, targets)
+
+    def test_audit_without_targets_explicitly_pending(self):
+        output = {'suites': dict(release.SUITES), 'onboarding': {}}
+        with tempfile.TemporaryDirectory() as tmp, patch.object(release, 'stage', return_value={}), patch.object(release.subprocess, 'run') as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = json.dumps(output)
+            report = release.audit(Path(tmp))['report']
+            self.assertEqual(report['passed'], 65)
+            self.assertEqual(report['target_scope'], 'not run')
+            self.assertEqual(report['release_disposition'], 'HOLD')
+            self.assertFalse(report['execution_authorized'])
 
 
 if __name__ == '__main__':
