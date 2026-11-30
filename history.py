@@ -6,7 +6,7 @@ import re
 import sqlite3
 
 from toporepair import ACTIONS, canonical, digest, strict_json
-from adapters import ENDPOINTS
+from adapters import LIVE_PROVIDERS, model_allowed
 from repair import BASELINE_FAILURE, GATES
 from collaboration import verify as verify_panel
 
@@ -77,9 +77,9 @@ def summarize(packet):
         return summary
     if report['schema'] != 1 or set(report) != {'schema', 'provider', 'model', 'diagnostic_category', 'suggestion', 'status', 'execution_authorized'}:
         raise ValueError('unsupported report kind')
-    if (report['provider'] not in ENDPOINTS or report['diagnostic_category'] not in ACTIONS or
+    if (not isinstance(report['provider'], str) or report['provider'] not in LIVE_PROVIDERS or report['diagnostic_category'] not in ACTIONS or
             report['suggestion'] not in ACTIONS or report['status'] != 'advisory-review-required' or
-            not isinstance(report['model'], str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}', report['model'])):
+            not model_allowed(report['provider'], report['model'])):
         raise ValueError('invalid advisory report')
     return {'kind': 'advisory', 'evidence_sha256': identity, 'provider': report['provider'],
             'model_sha256': digest(report['model']), 'category': report['diagnostic_category'],
@@ -118,7 +118,7 @@ def validate_summary(row):
             raise ValueError('invalid stored outcome')
     elif kind == 'advisory':
         if (set(row) != common | {'provider', 'model_sha256', 'category', 'suggestion'}
-                or not isinstance(row['provider'], str) or row['provider'] not in ENDPOINTS
+                or not isinstance(row['provider'], str) or row['provider'] not in LIVE_PROVIDERS
                 or not is_hash(row['model_sha256']) or row['category'] not in ACTIONS
                 or row['suggestion'] not in ACTIONS or status != 'advisory-review-required'):
             raise ValueError('invalid stored advisory')
