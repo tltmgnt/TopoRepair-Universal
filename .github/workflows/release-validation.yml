@@ -193,7 +193,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: tltmgnt/Grok-HedgeOps-DTI
-          ref: 96463432780d124b76f6520cb1019edb6a574784
+          ref: cbbd305dd263843170d6f1ba903c354ef475113b
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
@@ -203,7 +203,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 96463432780d124b76f6520cb1019edb6a574784
+          test "$(git rev-parse HEAD)" = cbbd305dd263843170d6f1ba903c354ef475113b
           test "$(git hash-object requirements.txt)" = 1344442228ec8ce7194b12d39ebd6c1f52a9f3b6
           test "$(git hash-object requirements-dev.txt)" = 4c0f959a73bd06c0c4d1cadd8d54b3d7e963ed5e
           test "$(git hash-object scripts/check_dependency_policy.py)" = 7508c25c4f512f97cfde8bcccdf0bdba0901dca7
@@ -285,7 +285,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: tltmgnt/Grok-HedgeOps-DTI
-          ref: 96463432780d124b76f6520cb1019edb6a574784
+          ref: cbbd305dd263843170d6f1ba903c354ef475113b
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
@@ -294,7 +294,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 96463432780d124b76f6520cb1019edb6a574784
+          test "$(git rev-parse HEAD)" = cbbd305dd263843170d6f1ba903c354ef475113b
           python -m venv "$RUNNER_TEMP/uv-review"
           printf '%s\n' 'uv==0.13.5 --hash=sha256:fa8d26e08e34c29c0c4e820cf3181757086d547240b4f4d31ff1d8bd810ca946' > "$RUNNER_TEMP/uv-review.txt"
           "$RUNNER_TEMP/uv-review/bin/python" -m pip install --require-hashes --only-binary=:all: --no-deps -r "$RUNNER_TEMP/uv-review.txt"
@@ -315,7 +315,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: tltmgnt/Grok-HedgeOps-DTI
-          ref: 96463432780d124b76f6520cb1019edb6a574784
+          ref: cbbd305dd263843170d6f1ba903c354ef475113b
           path: hedgeops
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -338,7 +338,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 96463432780d124b76f6520cb1019edb6a574784
+          test "$(git rev-parse HEAD)" = cbbd305dd263843170d6f1ba903c354ef475113b
           test "$(git -C ../mathos-baseline rev-parse HEAD)" = 6fd704460f6db1f028ce65cf4e56aea6961910b3
           test "$(git -C ../mathos-workbench rev-parse HEAD)" = 65f3925ea9c98acc8b54774c72d4300766ffdbf3
           python -I -B - <<'PY'
