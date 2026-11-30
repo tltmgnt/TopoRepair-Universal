@@ -7,7 +7,7 @@ import sqlite3
 
 from toporepair import ACTIONS, canonical, digest, strict_json
 from adapters import ENDPOINTS
-from repair import GATES
+from repair import BASELINE_FAILURE, GATES
 from collaboration import verify as verify_panel
 
 ZERO = '0' * 64
@@ -25,7 +25,7 @@ def summarize(packet):
         raise ValueError('invalid evidence envelope')
     report, identity = packet['report'], packet['sha256']
     if (not isinstance(report, dict) or not is_hash(identity) or digest(canonical(report)) != identity
-            or type(report.get('schema')) is not int or report['schema'] != 1
+            or type(report.get('schema')) is not int or report['schema'] not in (1, 2)
             or report.get('execution_authorized') is not False):
         raise ValueError('invalid evidence integrity or scope')
     if 'plan_sha256' in report:
@@ -42,7 +42,7 @@ def summarize(packet):
         states, failed = {}, False
         for step in STEPS:
             row = results[step]
-            expected = 1 if step == STEPS[0] else 0
+            expected = (BASELINE_FAILURE if report['schema'] == 2 else 1) if step == STEPS[0] else 0
             if not isinstance(row, dict):
                 raise ValueError('invalid gate')
             state = row.get('status')
@@ -66,6 +66,8 @@ def summarize(packet):
             raise ValueError('inconsistent repair outcome')
         summary = {'kind': 'repair', 'evidence_sha256': identity, 'plan_sha256': report['plan_sha256'],
                    'status': status, 'gates': states}
+        if report['schema'] == 2:
+            summary['repair_schema'] = 2
         if success:
             if (not isinstance(report['patch'], str) or not report['patch'] or
                     not is_hash(report['patch_sha256']) or digest(report['patch']) != report['patch_sha256'] or
@@ -73,7 +75,7 @@ def summarize(packet):
                 raise ValueError('invalid patch evidence')
             summary.update(patch_sha256=report['patch_sha256'], candidate_sha256=report['candidate_sha256'])
         return summary
-    if set(report) != {'schema', 'provider', 'model', 'diagnostic_category', 'suggestion', 'status', 'execution_authorized'}:
+    if report['schema'] != 1 or set(report) != {'schema', 'provider', 'model', 'diagnostic_category', 'suggestion', 'status', 'execution_authorized'}:
         raise ValueError('unsupported report kind')
     if (report['provider'] not in ENDPOINTS or report['diagnostic_category'] not in ACTIONS or
             report['suggestion'] not in ACTIONS or report['status'] != 'advisory-review-required' or
@@ -93,6 +95,10 @@ def validate_summary(row):
     if kind == 'repair':
         success = status == 'candidate-review-required'
         fields = common | {'plan_sha256', 'gates'}
+        if 'repair_schema' in row:
+            if type(row['repair_schema']) is not int or row['repair_schema'] != 2:
+                raise ValueError('invalid stored repair schema')
+            fields.add('repair_schema')
         if success:
             fields |= {'patch_sha256', 'candidate_sha256'}
         if (status not in ('failed', 'candidate-review-required') or set(row) != fields
