@@ -63,3 +63,49 @@ is allowed. Receipts are advisory and never authorize deployment.
 - License and redistribution review; explicit maintainer approval.
 
 Until these are resolved, release disposition remains HOLD.
+
+
+## TRU-17 optional Linux isolation backend
+
+The legacy trusted-script runner remains available and is not a sandbox.
+To require the separate backend, use `repair.py --allow-run
+--require-isolation` with the existing source, plan and reviewed digest
+arguments. Missing or rejected backend setup, nonmatching exit status
+or timeout blocks later gates and withholds the patch; no fallback.
+Schema 3 identifies the *requested* execution mode bubblewrap-required.
+It does not independently attest that a trusted runtime enforced it.
+Legacy schema-1 and schema-2 evidence remains valid under its own scope.
+
+The fixed system executables are /usr/bin/bwrap, /usr/bin/prlimit and
+/usr/bin/python3. The runner requires non-root Linux and checks that the
+executables are root-owned, non-setuid/non-setgid, not group/other-writable,
+and executable. The operator must verify system packages, runtime and
+parent directory trust independently. The namespace request explicitly
+requires user, network, PID, IPC and UTS separation, disables further
+user namespaces, drops capabilities, creates a new session, and requests
+termination with the parent. The source snapshot is read-only; no host
+home, repository parent, or arbitrary host root is mounted. /usr and
+available /lib and /lib64 are exposed read-only; they must not contain
+sensitive host data or unsafe services. A small private /dev and /proc
+are created. Environment is cleared except fixed PATH, HOME and TMPDIR.
+A 16 MiB /tmp mount is requested and the sandbox root is remounted read-only.
+
+prlimit sets 512 MiB address space, 10 CPU seconds, 1 MiB per file,
+64 open files, NPROC 128 and no core dumps. Limits are per-process or
+per-real-UID, not aggregate cgroup quotas. The existing 20-second
+subprocess timeout remains. Actual termination/descendant containment
+depends on a functioning trusted Bubblewrap PID namespace. External
+cgroups, seccomp, patched kernel/runtime, monitored egress and an
+isolated disposable machine remain required for hostile workloads.
+The isolated system Python uses -I -B -S and only the gate directory
+is explicitly added to its import path; no installed project packages
+or native target environments are certified by this backend.
+
+Run `python isolation.py --probe` to check distinct network/PID
+namespace identities, read-only source, writable scratch and a subset
+of resource limits. Exit 1 is unavailable or failed, never accepted.
+CI reports this probe separately; a warning is not security acceptance.
+The probe is not a comprehensive sandbox audit. Do not run untrusted
+gate scripts solely on the basis of the probe or mocked unit tests.
+
+Reference: https://manpages.debian.org/bookworm/bubblewrap/bwrap.1.en.html
