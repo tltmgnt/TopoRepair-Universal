@@ -148,3 +148,52 @@ methods cover missing/modified licenses and unreviewed notice materials.
 Consult fresh exact-commit CI for actual results. Native target approval,
 independent security review, live provider validation and release rights
 remain pending; release disposition HOLD.
+
+
+## TRU-23 — cross-repository repair candidate
+
+TRU-22 run 46529490208 completed: all five core engineering jobs and
+the nine MathOS native symbolic tests passed. HedgeOps Python 3.10
+again failed the hash-mode CacheControl extra install. On 3.12 and
+3.13 the independent regression steps each reported 674 passed,
+five failed and 46 skipped; all five failures reference paused
+workflow definitions. The 3.12 native policy check also failed on
+the absent active workflow directory. Bandit reported two B102
+dynamic-execution findings in tools/commercial_pilot.py and
+tools/tga_workbench.py, and one B324 SHA-1 finding in
+tools/unified_verification.py. pip-audit reported no known
+vulnerabilities at that time; this is not an exhaustive security audit.
+
+The separate HedgeOps draft
+[PR #116](https://github.com/tltmgnt/Grok-HedgeOps-DTI/pull/116)
+contains a nine-commit candidate at
+7f8b2ce1542ddb324564bd10d747f9bf390d6c10. The changes introduce a
+read-only workflow layout resolver used by the native checker and
+the three affected test modules, with four new regression methods.
+The resolver rejects missing definitions, duplicate active/paused
+names and symlinks. Existing workflow assertions remain in force.
+No active or paused workflow YAML file changed. No schedules or
+broker operations were enabled.
+
+The development lock candidate changes only cachecontrol==0.14.4
+to cachecontrol[filecache]==0.14.4; all 869 existing hash entries
+and all other version/marker lines remain unchanged. The compiler
+retains extras for the development lock, using --no-strip-extras
+(https://docs.astral.sh/uv/pip/compatibility/). This is a targeted
+test candidate, not a regenerated lock: compiler reproduction with
+uv 0.13.5, review of any resulting changes and the full installation
+matrix remain required. The production lock is unchanged.
+
+The TopoRepair native HedgeOps job now checks out that exact candidate
+commit, verifies the two lock blob IDs and policy checker blob ID,
+and confirms the workflows remain paused before running the existing
+wheel-only hash-checked install, policy, native regression and
+security steps. The original main source-slice onboarding pins
+remain unchanged and are distinct from candidate validation.
+No security scanner finding is suppressed or declared resolved.
+The core test counts remain 117 complete and 108 pinned.
+Native test skips must be reviewed separately; a green pytest exit
+does not certify skipped capabilities. Both draft PRs require
+review; neither main branch is changed by this cycle. No live
+API calls, production deployment, release approval or license
+clearance. Release disposition remains HOLD.
