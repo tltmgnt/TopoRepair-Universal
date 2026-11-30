@@ -13,6 +13,7 @@ import tempfile
 from toporepair import canonical, candidate, digest, strict_json
 
 GATES = ("regression", "security", "independent-check")
+BASELINE_FAILURE = 42
 MAX_FILE = 1024 * 1024
 MAX_TOTAL = 8 * MAX_FILE
 TIMEOUT = 20
@@ -70,8 +71,8 @@ def load_plan(root, plan):
     updated = revised.encode("utf-8")
     if len(updated) > MAX_FILE or sum(map(len, baseline.values())) - len(baseline[target]) + len(updated) > MAX_TOTAL:
         raise ValueError("candidate size limit exceeded")
-    patch = "".join(difflib.unified_diff(original.splitlines(keepends=True),
-                    revised.splitlines(keepends=True), "a/" + target, "b/" + target))
+    patch = "".join(difflib.unified_diff([line + "\n" for line in original.split("\n")[:-1]],
+                    [line + "\n" for line in revised.split("\n")[:-1]], "a/" + target, "b/" + target))
     return baseline, {**baseline, target: updated}, patch
 
 
@@ -112,14 +113,14 @@ def repair(root, plan, approved_sha256, *, allow_run=False):
     if allow_run is not True or digest(canonical(plan)) != approved_sha256:
         raise ValueError("explicit approval of exact plan required")
     baseline, updated, patch = load_plan(root, plan)
-    steps = [("baseline-regression", baseline, plan["gates"]["regression"], 1)]
+    steps = [("baseline-regression", baseline, plan["gates"]["regression"], BASELINE_FAILURE)]
     steps += [(gate, updated, plan["gates"][gate], 0) for gate in GATES]
     results = {}
     for gate, snapshot, script, expected in steps:
         results[gate] = (run_gate(snapshot, script, expected) if all(
             row["status"] == "passed" for row in results.values()) else {"status": "blocked"})
     passed = all(row["status"] == "passed" for row in results.values())
-    report = {"schema": 1, "plan_sha256": approved_sha256, "results": results,
+    report = {"schema": 2, "plan_sha256": approved_sha256, "results": results,
               "status": "candidate-review-required" if passed else "failed",
               "execution_authorized": False}
     if passed:
