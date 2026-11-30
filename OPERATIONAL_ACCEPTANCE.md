@@ -319,3 +319,46 @@ source without changing runtime source or expected assertions. The
 workflow has been repinned. Require fresh regression and source-trust
 results before considering those gates closed. Compiler, core and
 sandbox jobs in the first run succeeded. Release HOLD.
+
+
+## TRU-26 — verified native execution containment
+
+TRU-25 run 46532592674 at fcbc28bc8d454992dda6d2fa01129b611ea4bde6
+passed the 38-pin staging checks, ten unified runner tests, six
+workbench source-trust tests, compiler reproduction, all five engineering
+jobs and the nine native MathOS replay tests. The Python 3.12 native
+regression reported 686 passed and 46 skipped. The remaining failing
+job reported two B102 findings and no B324 finding; pip-audit reported
+no known vulnerabilities. The unmodified dynamic loaders are still
+deliberately in scope for security review.
+
+TRU-26 adds native_containment.py, a fixed-scope review utility.
+It checks all fourteen selected source/test byte fingerprints from
+TRU-24 before execution. Each profile receives a fresh temporary
+staging tree and its own required Bubblewrap session using the existing
+isolation backend; no fallback or arbitrary gate scripts. The five
+commercial pilot tests and six workbench source-trust tests must all
+pass without skips, with MATHOS_CHECKOUT bound to the staged source.
+The workbench tests construct a disposable Git fixture inside scratch;
+no original checkout or customer data is mounted. The helper requires
+explicit --allow-run and a successful runtime capability probe.
+No server is started, no provider is called, and the output is
+advisory HOLD evidence. This is not enforcement of isolation for
+ordinary direct invocations of the original loaders.
+
+A new mandatory-in-workflow native-execution-containment job uses
+Ubuntu 26.04 and the exact HedgeOps draft cbbd305dd263843170d6f1ba903c354ef475113b
+and MathOS baseline 6fd704460f6db1f028ce65cf4e56aea6961910b3.
+It provisions the distribution Bubblewrap package, verifies checkout
+identities and requires both isolated suites. Six new offline methods
+cover consent, pin verification before execution, symlinks, exact stage
+membership, separate sessions and fail-closed behavior. Core counts
+become 123 complete / 114 pinned and 27 pinned files; the orchestration
+utility is not part of the ten-module runtime archive. The aggregate
+engineering summary retains its original two-group scope; the new
+job can separately fail the overall workflow. No branch protection
+change, scan suppression, loader rewrite or independent security
+exception is made. Consult fresh exact-commit results. Hostile workload
+containment, direct loader operational enforcement, B102 review,
+licensing, live model compatibility and maintainer approval remain
+outstanding. Release disposition remains HOLD.
