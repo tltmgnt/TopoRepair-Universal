@@ -84,3 +84,67 @@ ceiling. The operator must choose provider/model and review the provider's
 data policy. No live smoke testing, independent approval, license change,
 publication, branch protection change or deployment is performed by
 TRU-21. Release disposition remains HOLD.
+
+
+## TRU-22 — native failure resolution and distribution materials
+
+Historical run 46528933411 at 94fcc2f915cc340dc506684a128079abaa37be8d
+completed with a failed overall workflow. All five TopoRepair engineering
+jobs passed, as did the actual nine-method MathOS symbolic replay.
+The three HedgeOps native jobs failed:
+
+| Runtime | Job ID | Observed blocker |
+|---|---|---|
+| Python 3.10 | 142237513957 | pip 23.0.1 rejected CacheControl[filecache]>=0.13.0, requested by pip-audit==2.10.1, under --require-hashes |
+| Python 3.12 | 142237513924 | Locked install and pip check succeeded; native policy checker raised FileNotFoundError for .github/workflows |
+| Python 3.13 | 142237513342 | Same missing workflow-directory failure after successful install |
+
+The reviewed development lock contains cachecontrol==0.14.4, with
+conditional filelock pins and a msgpack pin. The log establishes
+a hash-mode resolution failure for the requested extra, not the exact
+resolver root cause. Do not disable hash checking, invent hashes,
+or silently upgrade pip. The next upstream correction should reproduce
+the failure with the native compiler and installer, review the extras
+and Python markers, regenerate both locks together if necessary, and
+rerun the full wheel-only matrix. An installer compatibility change
+also requires explicit toolchain review. No lockfile correction is
+claimed in this cycle.
+
+The policy checker assumes an active .github/workflows directory.
+A reviewed upstream correction should distinguish an intentionally
+paused workflow tree from an accidentally absent tree, retain immutable
+action-pin checks against the appropriate files, and add tests for
+active, paused, missing and invalid configurations. Do not create a
+fake empty workflow directory or reactivate paused workflows merely to
+obtain a pass. No upstream patch has been applied.
+
+In TopoRepair's workflow, native dependency policy, offline regression,
+Bandit and pip-audit now execute independently after a successful locked
+installation (and unless cancelled). The scanners retain their Python
+3.12 scope. Every failing check still fails its job and the workflow;
+there is no continue-on-error, lock modification, or relaxed gate.
+This improves failure evidence rather than resolving either upstream
+defect. MathOS is still a scoped Python replay, not Lean certification.
+
+## TRU-22 — source candidate license inclusion
+
+The schema-2 candidate contains the ten runtime Python modules, the
+exact reviewed LICENSE file (Git blob
+261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64), and MANIFEST.json.
+The license is included in per-file byte counts and SHA-256 digests;
+the static Python import inventory excludes it. The manifest records
+Apache-2.0 as the declared license and rights_review_required=true.
+Missing or changed license bytes are rejected. The build rejects
+NOTICE, NOTICE.txt or NOTICE.md if present until a reviewed inclusion
+policy exists; those three paths were absent at the inspected baseline.
+Other notice locations, rights inventory and redistribution conditions
+still require human review. No assertion of comprehensive license
+compliance is made. Prior schema-1 archives are historical and no longer
+accepted by the current verifier. No artifact is uploaded or published.
+
+The pinned profile now requires 108 tests and 25 files including LICENSE.
+The complete suite requires 117 tests per runtime. Two new regression
+methods cover missing/modified licenses and unreviewed notice materials.
+Consult fresh exact-commit CI for actual results. Native target approval,
+independent security review, live provider validation and release rights
+remain pending; release disposition HOLD.
