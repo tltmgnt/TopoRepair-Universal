@@ -193,7 +193,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: tltmgnt/Grok-HedgeOps-DTI
-          ref: adff76e8ccdd80601145155274b1efc76a45cafc
+          ref: 96463432780d124b76f6520cb1019edb6a574784
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
@@ -203,10 +203,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = adff76e8ccdd80601145155274b1efc76a45cafc
+          test "$(git rev-parse HEAD)" = 96463432780d124b76f6520cb1019edb6a574784
           test "$(git hash-object requirements.txt)" = 1344442228ec8ce7194b12d39ebd6c1f52a9f3b6
           test "$(git hash-object requirements-dev.txt)" = 4c0f959a73bd06c0c4d1cadd8d54b3d7e963ed5e
           test "$(git hash-object scripts/check_dependency_policy.py)" = 7508c25c4f512f97cfde8bcccdf0bdba0901dca7
+          test "$(git hash-object tools/unified_verification.py)" = 782f5a7bb782123b32812d009b683cfb5311949e
           test ! -d .github/workflows
           test -d .github/workflows-paused
           python -m venv "$RUNNER_TEMP/hedgeops-venv"
@@ -284,7 +285,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: tltmgnt/Grok-HedgeOps-DTI
-          ref: adff76e8ccdd80601145155274b1efc76a45cafc
+          ref: 96463432780d124b76f6520cb1019edb6a574784
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
@@ -293,7 +294,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = adff76e8ccdd80601145155274b1efc76a45cafc
+          test "$(git rev-parse HEAD)" = 96463432780d124b76f6520cb1019edb6a574784
           python -m venv "$RUNNER_TEMP/uv-review"
           printf '%s\n' 'uv==0.13.5 --hash=sha256:fa8d26e08e34c29c0c4e820cf3181757086d547240b4f4d31ff1d8bd810ca946' > "$RUNNER_TEMP/uv-review.txt"
           "$RUNNER_TEMP/uv-review/bin/python" -m pip install --require-hashes --only-binary=:all: --no-deps -r "$RUNNER_TEMP/uv-review.txt"
@@ -314,7 +315,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: tltmgnt/Grok-HedgeOps-DTI
-          ref: adff76e8ccdd80601145155274b1efc76a45cafc
+          ref: 96463432780d124b76f6520cb1019edb6a574784
           path: hedgeops
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -332,12 +333,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.12'
-      - name: Verify reviewed Git identities and derive SHA-256 source inventory
+      - name: Require reviewed SHA-256 inventory and stage both profiles
         working-directory: hedgeops
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = adff76e8ccdd80601145155274b1efc76a45cafc
+          test "$(git rev-parse HEAD)" = 96463432780d124b76f6520cb1019edb6a574784
           test "$(git -C ../mathos-baseline rev-parse HEAD)" = 6fd704460f6db1f028ce65cf4e56aea6961910b3
           test "$(git -C ../mathos-workbench rev-parse HEAD)" = 65f3925ea9c98acc8b54774c72d4300766ffdbf3
           python -I -B - <<'PY'
@@ -345,6 +346,7 @@ jobs:
           import pathlib
           import subprocess
           import sys
+          import tempfile
           sys.path.insert(0, str(pathlib.Path.cwd() / "tools"))
           import unified_verification as u
           def check(root, pins):
@@ -355,17 +357,42 @@ jobs:
                   assert len(data) <= u.MAX_BYTES, name
                   actual = subprocess.check_output(["git", "hash-object", str(path)], text=True).strip()
                   assert actual == expected, name
-                  print("TRU24-SOURCE", expected, hashlib.sha256(data).hexdigest(), name, flush=True)
+                  strong = hashlib.sha256(data).hexdigest()
+                  assert u.SHA256_PINS[expected] == strong, name
+                  print("TRU25-SOURCE", expected, strong, name, flush=True)
           root = pathlib.Path.cwd()
           mathos = (root / "../mathos-baseline").resolve()
           check(root, u.HEDGEOPS)
           check(mathos, u.MATHOS)
+          with tempfile.TemporaryDirectory() as tmp:
+              dest = pathlib.Path(tmp)
+              assert len(u.stage(root, dest / "hedgeops", u.HEDGEOPS)) == len(u.HEDGEOPS)
+              assert len(u.stage(mathos, dest / "baseline", u.MATHOS)) == len(u.MATHOS)
           patch = root / "docs/patches/mathos-strict-entailment.patch"
           assert hashlib.sha256(patch.read_bytes()).hexdigest() == "eee3009e94106c9508ac8d1abb5dbabfa4d9498746b60e01c3cfc3923c184777"
           subprocess.run(["git", "-C", str(mathos), "apply", "--check", str(patch)], check=True)
           subprocess.run(["git", "-C", str(mathos), "apply", str(patch)], check=True)
           check(mathos, {name: sha for name, sha in u.CANDIDATE.items() if sha != u.MATHOS[name]})
-          print("SHA-256 inventory derived from exact reviewed source and local patch; no independent approval.")
+          with tempfile.TemporaryDirectory() as tmp:
+              assert len(u.stage(mathos, pathlib.Path(tmp) / "candidate", u.CANDIDATE)) == len(u.CANDIDATE)
+          assert set(u.SHA256_PINS) == set(u.HEDGEOPS.values()) | set(u.MATHOS.values()) | set(u.CANDIDATE.values())
+          print("38 strong pins verified; real baseline and local candidate staging passed.")
+          PY
+      - name: Require unified runner adversarial regression
+        working-directory: hedgeops
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -I -B - <<'PY'
+          import pathlib
+          import sys
+          import unittest
+          sys.path.insert(0, str(pathlib.Path.cwd()))
+          suite = unittest.TestLoader().discover("tests", pattern="test_unified_verification.py")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if (result.testsRun != 10 or not result.wasSuccessful() or result.skipped
+                  or result.expectedFailures or result.unexpectedSuccesses):
+              raise SystemExit("unified staging regression rejected")
           PY
       - name: Exercise native pinned-source trust tests without skips
         working-directory: hedgeops
