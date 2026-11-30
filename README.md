@@ -476,3 +476,46 @@ even when all scoped tests pass. A release report hash is not an
 authenticated signature or independent audit. Before release, complete
 the outstanding checks in a trusted environment and obtain explicit
 maintainer approval. No automatic release, merge or deployment.
+
+
+## Version 0.9 — production hardening checkpoint (TRU-09)
+
+Two defects in the candidate pipeline were corrected. A generic interpreter
+failure (exit 1, including uncaught exceptions) previously counted as
+baseline reproduction. The regression script must now deliberately return
+exit code 42 only when it observes the specific expected defect, and zero
+when the defect is absent. Other exit codes block the patch. Update trusted
+gate scripts before using the new runner. This convention still depends on
+the gate script's correctness; it is not proof of the defect.
+
+The repair report schema is now 2. The ledger validates exit 42 for new
+schema-2 baseline reports and stores repair_schema=2 in their summaries.
+Legacy schema-1 evidence remains readable under its original semantics,
+without upgrading its assurance. All records still require fresh validation.
+Provider and panel report schemas are unchanged.
+
+The unified diff now splits text on LF only; Unicode line separators no
+longer create erroneous diff line counts. A regression fixture verified
+both git apply --check and actual application against a disposable local
+copy, with exact resulting bytes.
+
+### Fresh offline acceptance
+
+- Hardened profile source commit: 2afca6f353eb01b8d05d3c82adc3100906969808.
+- Four additional regression methods passed.
+- Pinned release check: 58 tests across eight suites, 14 source/test pins,
+  zero skipped.
+- Combined suite: 64/64 passed on Linux Python 3.13.5 in 12.517 seconds.
+- Canonical release report SHA-256:
+  3b5b59d81efae223cddc3753b0e68f455d6a562a185793b7b6ddc0f823586fd4.
+
+```sh
+python -B release_check.py
+python -B -m unittest discover -s tests -q
+```
+
+The current runner still lacks Python 3.10 and 3.12; GitHub DNS resolution
+still fails. No package installs, live model calls, external security audit,
+network isolation certification or CI activation occurred. Full clone,
+provider compatibility, licensing and independent release approval remain
+open. The scoped validation outcome remains HOLD, not a v1.0 release.
