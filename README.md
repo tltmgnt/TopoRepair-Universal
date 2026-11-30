@@ -519,3 +519,55 @@ still fails. No package installs, live model calls, external security audit,
 network isolation certification or CI activation occurred. Full clone,
 provider compatibility, licensing and independent release approval remain
 open. The scoped validation outcome remains HOLD, not a v1.0 release.
+
+
+## TRU-10 — controlled repository onboarding
+
+The read-only onboarding utility binds selected source files to reviewed
+Git blob IDs and produces a deterministic report with SHA-256 fingerprints
+and a native-policy checklist. The report always retains HOLD and
+execution_authorized=false. It neither executes target code nor installs
+packages, invokes providers, modifies locks, creates branches in target
+repositories or deploys changes.
+
+| Profile | Reference commit | Scope |
+|---|---|---|
+| hedgeops | fe0b73efd7573fad9428341ebe4cac963cd5047c | Four dependency manifests/compiler/policy files |
+| mathos | 6fd704460f6db1f028ce65cf4e56aea6961910b3 | README and requirements.txt |
+
+HedgeOps declares openai>=3.42.1,<4 and requires reviewed universal
+hash locks generated with uv 0.13.5, wheel-only installs, Linux Python
+3.10/3.12/3.13 and native dependency/security validation. MathOS declares
+openai>=1.68.0,<3; its scoped proof evidence and mathematical assurance
+must be reviewed independently. These profiles deliberately do not impose
+one SDK version across both projects.
+
+With independently obtained trusted local source directories at the
+reference snapshots, run:
+
+```sh
+python -B onboard.py hedgeops /path/to/Grok-HedgeOps-DTI
+python -B onboard.py mathos /path/to/MathOS
+python -B -m unittest discover -s tests -p test_onboard.py -v
+```
+
+The utility refuses missing, changed, oversized and symlinked selected
+files. It reads only the pinned file list; extra files are not inspected.
+The reference commit is a documented origin of those pins, not a
+verification of the checkout's actual Git HEAD, whole tree or provenance.
+Use a trusted quiescent directory; file checks are not a filesystem
+sandbox or race-resistant protection from a hostile concurrent writer.
+Update profiles only after reviewing changed native policies and pins.
+All listed gates remain pending, even when selected bytes match.
+
+Validation for TRU-10: seven focused unittest methods ran successfully
+on Python 3.13.5, using a local single-file fixture and the original
+profile definitions for policy assertions. The onboarding module and
+test Git blob IDs match the executed local copies. The six profile
+pins and their reference commits were obtained from GitHub. No full
+target checkout or end-to-end onboarding run was available; direct
+GitHub cloning still fails due to DNS. The earlier release_check.py
+profile remains pinned to TRU-09; it does not certify this new module.
+The combined suite, external security review, Python matrix and live
+provider checks were not rerun in this cycle. No changes were made to
+HedgeOps or MathOS. No CI workflow was activated or release published.
