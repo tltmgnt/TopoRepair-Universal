@@ -66,8 +66,14 @@ def execute(root, script, timeout):
                           timeout=timeout, check=False).returncode
 
 
-def probe():
-    """Benign runtime check, not a sandbox escape or comprehensive audit."""
+def probe_status():
+    """Distinguish preflight and execution failures without leaking host details."""
+    try:
+        check_runtime()
+    except FileNotFoundError:
+        return "runtime-missing"
+    except (OSError, ValueError):
+        return "runtime-rejected"
     try:
         with tempfile.TemporaryDirectory(prefix="tru-isolation-probe-") as tmp:
             root = Path(tmp)
@@ -84,17 +90,25 @@ def probe():
                 + "except OSError:\n pass\nelse:\n raise AssertionError('writable source')\n"
                 + "pathlib.Path('/tmp/scratch').write_text('ok')\n",
                 encoding="utf-8")
-            return execute(root, "probe.py", 20) == 0
+            code = execute(root, "probe.py", 20)
+            return "passed" if code == 0 else "backend-or-probe-nonzero"
+    except subprocess.TimeoutExpired:
+        return "probe-timeout"
     except (OSError, ValueError, subprocess.SubprocessError):
-        return False
+        return "probe-error"
+
+
+def probe():
+    return probe_status() == "passed"
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--probe", action="store_true", required=True)
     parser.parse_args()
-    passed = probe()
-    print(json.dumps({"backend": MODE, "probe_passed": passed,
+    status = probe_status()
+    passed = status == "passed"
+    print(json.dumps({"backend": MODE, "probe_passed": passed, "probe_status": status,
                       "execution_authorized": False}, sort_keys=True))
     return 0 if passed else 1
 
