@@ -1,0 +1,38 @@
+{
+  "report": {
+    "blocked_job_groups": [
+      "native-hedgeops-candidate"
+    ],
+    "engineering_gate": "passed",
+    "execution_authorized": false,
+    "kind": "ci-operational-acceptance-summary",
+    "operational_gate": "blocked",
+    "pending": [
+      "independent-security-review",
+      "hostile-workload-containment",
+      "live-provider-compatibility",
+      "native-target-acceptance",
+      "licensing-and-redistribution",
+      "maintainer-release-approval"
+    ],
+    "publication_authorized": false,
+    "release_disposition": "HOLD",
+    "repository": "tltmgnt/TopoRepair-Universal",
+    "required_job_groups": {
+      "native-execution-containment": "success",
+      "native-hedgeops-candidate": "failure",
+      "native-hedgeops-compiler": "success",
+      "native-hedgeops-source-trust": "success",
+      "native-mathos": "success",
+      "offline-validation": "success",
+      "release-candidate-acceptance": "success",
+      "sandbox-acceptance": "success"
+    },
+    "run_attempt": 1,
+    "run_id": 46535155504,
+    "schema": 2,
+    "scope": "supplied engineering and native CI conclusions; not authenticated provenance or production approval",
+    "subject_commit": "86ec785848efcce8fa510616d381328fa7ded105"
+  },
+  "sha256": "51266dc75def33bc0c4202b01dba6bf83876f715b8ca2aaa324853abf13c7d85"
+}
