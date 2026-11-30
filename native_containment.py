@@ -109,15 +109,85 @@ def assess(hedgeops, mathos, *, allow_run=False):
             "release_disposition": "HOLD", "execution_authorized": False}
 
 
+
+# Only these fixed synthetic operations are supported. No script, model, CLI
+# arguments, or environment supplied by a caller crosses the execution boundary.
+DIRECT = {
+    "pilot-replay": (
+        {name: sha for name, sha in PILOT.items() if "/tests/" not in name},
+        """import contextlib, io, json, runpy, sys
+from pathlib import Path
+root = Path('/source')
+script = root / 'hedgeops/tools/commercial_pilot.py'
+sys.argv = [str(script), '--mathos', str(root / 'mathos')]
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    runpy.run_path(str(script), run_name='__main__')
+report = json.loads(out.getvalue())['report']
+assert report['kind'] == 'SYNTHETIC_ONLY'
+for key in ('customer_acceptance', 'mathematical_certification',
+            'execution_authorized', 'spending_authorized'):
+    assert report[key] is False
+packet = Path('/tmp/pilot.json')
+packet.write_text(out.getvalue(), encoding='utf-8')
+sys.argv += ['--replay', str(packet)]
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    runpy.run_path(str(script), run_name='__main__')
+assert out.getvalue().strip() == 'REPLAY_PASS (synthetic scope only)'
+"""),
+    "workbench-presets": (
+        {name: sha for name, sha in WORKBENCH.items() if "/tests/" not in name},
+        """import runpy
+from pathlib import Path
+root = Path('/source')
+native = runpy.run_path(str(root / 'hedgeops/tools/tga_workbench.py'))
+engine = native['load_verified_sources'](root / 'mathos')
+models = native['presets'](engine)
+assert len(models) == 7
+for model in models.values():
+    report = native['analyze'](model, engine)
+    assert native['verify'](model, report, engine)['replay']['reproduced'] is True
+"""),
+}
+
+
+def direct_review(hedgeops, mathos, operation, *, allow_run=False):
+    """Supported fixed review path; legacy callers are not sandboxed by this API."""
+    if allow_run is not True:
+        raise ValueError("explicit isolated review consent required")
+    if not isinstance(operation, str) or operation not in DIRECT:
+        raise ValueError("unsupported isolated operation")
+    pins, script = DIRECT[operation]
+    verified = read_sources(hedgeops, mathos, pins)
+    if not isolation.probe():
+        raise ValueError("required isolation probe failed")
+    with tempfile.TemporaryDirectory(prefix="tru-native-direct-") as tmp:
+        root = Path(tmp)
+        for relative, data in verified.items():
+            target = root / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        (root / "check.py").write_text(script, encoding="utf-8")
+        if isolation.execute(root, "check.py", 20) != 0:
+            raise ValueError("isolated direct review failed")
+    return {"schema": 1, "operation": operation, "backend": isolation.MODE,
+            "status": "passed", "source_sha256": dict(pins),
+            "scope": "fixed synthetic direct review only; legacy host entrypoints unchanged",
+            "release_disposition": "HOLD", "execution_authorized": False}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--hedgeops", required=True, type=Path)
     parser.add_argument("--mathos", required=True, type=Path)
     parser.add_argument("--allow-run", action="store_true")
+    parser.add_argument("--operation", choices=tuple(DIRECT))
     args = parser.parse_args()
     try:
-        print(json.dumps(assess(args.hedgeops, args.mathos, allow_run=args.allow_run),
-                         sort_keys=True, indent=2))
+        result = (direct_review(args.hedgeops, args.mathos, args.operation, allow_run=args.allow_run)
+                  if args.operation else assess(args.hedgeops, args.mathos, allow_run=args.allow_run))
+        print(json.dumps(result, sort_keys=True, indent=2))
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         parser.exit(1, "native containment rejected: " + str(exc).split(":")[0] + "\n")
 
