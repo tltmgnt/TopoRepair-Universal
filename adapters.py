@@ -18,7 +18,22 @@ ENDPOINTS = {
     "deepseek": ("api.deepseek.com", "/chat/completions", "DEEPSEEK_API_KEY"),
     "mistral": ("api.mistral.ai", "/v1/chat/completions", "MISTRAL_API_KEY"),
     "qwen": ("dashscope-intl.aliyuncs.com", "/compatible-mode/v1/chat/completions", "DASHSCOPE_INTL_API_KEY"),
+    "huggingface": ("router.huggingface.co", "/v1/chat/completions", "HF_TOKEN"),
 }
+
+LIVE_PROVIDERS = frozenset(ENDPOINTS) | {"local"}
+HF_ROUTES = ("together", "novita", "deepinfra")
+
+
+def model_allowed(provider, model):
+    if not isinstance(model, str) or len(model) > 192:
+        return False
+    if provider == "huggingface":
+        match = re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*:([a-z0-9-]+)", model)
+        return bool(match and match.group(1) in HF_ROUTES)
+    if provider == "local":
+        return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}(?::[A-Za-z0-9][A-Za-z0-9_.-]{0,63})?", model))
+    return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", model))
 
 
 def task(category):
@@ -31,8 +46,8 @@ def task(category):
 def request_for(provider, model, category, key):
     if not isinstance(provider, str) or provider not in ENDPOINTS:
         raise ValueError("no built-in live endpoint for provider")
-    if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", model):
-        raise ValueError("explicit simple model ID required")
+    if not model_allowed(provider, model):
+        raise ValueError("explicit approved model ID required")
     if not isinstance(key, str) or not re.fullmatch(r"[!-~]{1,4096}", key):
         raise ValueError("invalid provider credential")
     host, path, _ = ENDPOINTS[provider]
@@ -42,7 +57,7 @@ def request_for(provider, model, category, key):
         headers["Authorization"] = "Bearer " + key
         body = {"model": model, "input": prompt, "max_output_tokens": MAX_TOKENS,
                 "store": False, "background": False, "stream": False, "tools": []}
-    elif provider in ("xai", "deepseek", "mistral", "qwen"):
+    elif provider in ("xai", "deepseek", "mistral", "qwen", "huggingface"):
         headers["Authorization"] = "Bearer " + key
         body = {"model": model, "messages": [{"role": "user", "content": prompt}],
                 "max_tokens": MAX_TOKENS, "stream": False}
@@ -67,6 +82,10 @@ def https_post(host, path, headers, body):
     if not isinstance(host, str) or not isinstance(path, str) or ((host, path) not in fixed_paths and not gemini_path):
         raise ValueError("unapproved provider destination")
     connection = http.client.HTTPSConnection(host, timeout=30, context=ssl.create_default_context())
+    return _post(connection, path, headers, body)
+
+
+def _post(connection, path, headers, body):
     try:
         connection.request("POST", path, body=body, headers=headers)
         response = connection.getresponse()
@@ -90,10 +109,35 @@ def advisory(provider, model, category, *, allow_live=False, transport=https_pos
         raw = transport(*request)
     except (OSError, http.client.HTTPException, ValueError):
         raise ValueError("provider transport failed") from None
+    return _packet(provider, model, category, raw)
+
+
+def loopback_post(body):
+    """Fixed IPv4 loopback, without credentials, proxies or redirects."""
+    connection = http.client.HTTPConnection("127.0.0.1", 11434, timeout=30)
+    return _post(connection, "/v1/chat/completions",
+                 {"Content-Type": "application/json", "Accept": "application/json"}, body)
+
+
+def local_advisory(model, category, *, allow_local=False, transport=loopback_post):
+    if allow_local is not True:
+        raise ValueError("explicit local opt-in required")
+    if not model_allowed("local", model):
+        raise ValueError("invalid local model ID")
+    body = canonical({"model": model, "messages": [{"role": "user", "content": task(category)}],
+                      "max_tokens": MAX_TOKENS, "stream": False}).encode("utf-8")
+    try:
+        raw = transport(body)
+    except (OSError, http.client.HTTPException, ValueError):
+        raise ValueError("local transport failed") from None
+    return _packet("local", model, category, raw)
+
+
+def _packet(provider, model, category, raw):
     if not isinstance(raw, bytes) or len(raw) > MAX_RESPONSE:
         raise ValueError("invalid or oversized provider response")
     try:
-        suggestion = proposal(provider, strict_json(raw))
+        suggestion = proposal("xai" if provider == "local" else provider, strict_json(raw))
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
         raise ValueError("provider response rejected") from None
     report = {"schema": 1, "provider": provider, "model": model,
@@ -111,14 +155,19 @@ def offline_profile(provider, response):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("provider", choices=sorted(ENDPOINTS))
+    parser.add_argument("provider", choices=sorted(LIVE_PROVIDERS))
     parser.add_argument("model")
     parser.add_argument("category", choices=ACTIONS)
-    parser.add_argument("--allow-live", action="store_true", help="Allow one potentially billable API request")
+    consent = parser.add_mutually_exclusive_group()
+    consent.add_argument("--allow-live", action="store_true", help="Allow one potentially billable API request")
+    consent.add_argument("--allow-local", action="store_true", help="Allow one request to trusted local Ollama")
     args = parser.parse_args()
     try:
-        print(json.dumps(advisory(args.provider, args.model, args.category,
-                                  allow_live=args.allow_live), indent=2))
+        if args.provider == "local":
+            packet = local_advisory(args.model, args.category, allow_local=args.allow_local)
+        else:
+            packet = advisory(args.provider, args.model, args.category, allow_live=args.allow_live)
+        print(json.dumps(packet, indent=2))
     except (ValueError, OSError, TypeError):
         parser.exit(1, "advisory request rejected; no repair authorized\n")
 
