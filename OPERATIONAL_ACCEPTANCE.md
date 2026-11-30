@@ -462,3 +462,33 @@ are added. Independent security review and an operator-controlled
 deployment boundary excluding unsupported direct execution remain
 necessary before production use. No live API requests, trading,
 publication, branch protection change or deployment. Release HOLD.
+
+
+## TRU-29 — execution boundary validation and independent security handoff
+
+TRU-28 run 46535155504 at 86ec785848efcce8fa510616d381328fa7ded105
+completed with 11 successful jobs and two failed jobs. The 133 complete
+and 124 pinned core tests passed in each runtime. All 19 native
+containment tests and both direct review operations passed in job
+142259267436. Native HedgeOps regression reported 686 passed and
+46 skipped per runtime. Two medium-severity/high-confidence B102
+findings remain in job 142259267459, with no B324 finding. The
+engineering gate passed and the operational job 142259581482
+correctly reported blocked and exited 1; this confirms the TRU-28
+false-success correction. The failed native scan remains the blocker.
+
+The [independent security handoff](INDEPENDENT_SECURITY_HANDOFF.md)
+identifies exact historical revisions, job IDs, individual findings,
+observed mitigations, limitations, required independent review and
+maintainer decisions. The exact logged engineering and operational
+report objects are preserved at evidence/tru-28/engineering.json and
+evidence/tru-28/operational.json. Their canonical SHA-256 digests
+were separately recomputed and match the logged values. These unsigned
+copies are historical evidence, not current-commit attestation,
+independent review or release authority.
+
+No new runtime behavior, scanner exemptions, target modifications
+or workflow changes were introduced. This cycle intentionally stops
+additional feature development at the independent-review boundary.
+A qualified independent reviewer is still unassigned. Release
+disposition remains HOLD; no live provider calls or deployment.
