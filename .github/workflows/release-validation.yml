@@ -181,7 +181,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SUBJECT_COMMIT"
           python3 -I -B -c 'import sys; sys.path.insert(0, "."); from acceptance import main; main()' --commit "$SUBJECT_COMMIT" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --offline-validation "$OFFLINE_RESULT" --sandbox-acceptance "$SANDBOX_RESULT"
 
-  native-hedgeops:
+  native-hedgeops-candidate:
     if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'implementation/tru-20-release-candidate')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -193,7 +193,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: tltmgnt/Grok-HedgeOps-DTI
-          ref: fe0b73efd7573fad9428341ebe4cac963cd5047c
+          ref: 7f8b2ce1542ddb324564bd10d747f9bf390d6c10
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
@@ -203,9 +203,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = fe0b73efd7573fad9428341ebe4cac963cd5047c
+          test "$(git rev-parse HEAD)" = 7f8b2ce1542ddb324564bd10d747f9bf390d6c10
           test "$(git hash-object requirements.txt)" = 1344442228ec8ce7194b12d39ebd6c1f52a9f3b6
-          test "$(git hash-object requirements-dev.txt)" = b07629b82345f9ce64851f5801c24ebf8653e91c
+          test "$(git hash-object requirements-dev.txt)" = 4c0f959a73bd06c0c4d1cadd8d54b3d7e963ed5e
+          test "$(git hash-object scripts/check_dependency_policy.py)" = 26553d5375c441bef978f17693f64046288518a2
+          test ! -d .github/workflows
+          test -d .github/workflows-paused
           python -m venv "$RUNNER_TEMP/hedgeops-venv"
           "$RUNNER_TEMP/hedgeops-venv/bin/python" -m pip install --require-hashes --only-binary=:all: -r requirements-dev.txt
           "$RUNNER_TEMP/hedgeops-venv/bin/python" -m pip check
