@@ -258,3 +258,60 @@ python -m unittest discover -s tests -v
 
 Next: persistent evidence-aware repair history, including explicit
 revocation and independent checkpoint verification.
+
+
+## Version 0.5 — persistent evidence-aware repair history (TRU-05)
+
+The local SQLite ledger accepts repair-run packets from repair.py and
+advisory packets from the four built-in network adapters. It verifies
+the canonical report digest, exact schema, advisory-only authorization
+flag, ordered mandatory gate outcomes and successful candidate patch
+digest before recording a minimized summary. It retains hashes and
+gate states, not patch text, raw logs, prompts or model IDs. Model IDs
+are hashed, not anonymized; predictable names can be guessed.
+
+Store the database in a private directory outside the repository.
+Start with a 64-zero checkpoint, and retain each returned head separately
+in a trusted location before the next operation.
+
+```sh
+# Substitute an existing local repair or advisory evidence packet.
+python history.py --ledger /private/history.sqlite --head $(printf '%064d' 0) record evidence.json
+python history.py --ledger /private/history.sqlite --head HEAD_SHA256 verify
+python history.py --ledger /private/history.sqlite --head HEAD_SHA256 revoke REPORT_SHA256 security-finding
+```
+
+Replace HEAD_SHA256 and REPORT_SHA256 with the actual retained checkpoint
+and report digest. Verification lists records, including revoked records.
+Every append is transactional and requires the exact prior checkpoint.
+Duplicate report digests, repeated revocations, unknown revocations,
+tampered evidence, inconsistent gate outcomes and stale checkpoints are
+rejected. Revocation adds an event; it does not erase history. The chain
+hash includes the prior hash and canonical event content.
+
+**Limits:** this is a local unencrypted database with application-level
+append semantics, not a signed or externally timestamped audit log.
+A hash chain cannot prove authorship, truth of test claims, or detect
+a complete rewrite if the independent checkpoint is also compromised.
+Patch digest validation establishes content consistency, not patch safety.
+The operator must keep the original evidence separately; the ledger
+does not retain its contents. Duplicate reports with identical canonical
+content are rejected even if they arose from separate runs. The current
+schema records repair and four built-in advisory packet types, not the
+offline topology or resolver reports. Historical evidence and revocation
+are advisory only and do not automatically control the repair runner.
+Every new candidate requires fresh validation. No network calls are
+made by the ledger.
+
+Local validation: Python 3.13.5, 38 unittest methods passed, including
+eight new history tests for persistence, privacy, gate integrity, tamper
+detection, stale checkpoints, duplicate prevention, revocation and
+provider advisory minimization.
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+Next: cross-model collaborative verification with disagreement handling
+and independent evidence requirements, without treating model consensus
+as proof of correctness.
