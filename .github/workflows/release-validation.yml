@@ -92,7 +92,7 @@ jobs:
           sys.path.insert(0, str(pathlib.Path.cwd()))
           suite = unittest.TestLoader().discover("tests")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if (result.testsRun != 107 or not result.wasSuccessful() or result.skipped
+          if (result.testsRun != 109 or not result.wasSuccessful() or result.skipped
                   or result.expectedFailures or result.unexpectedSuccesses):
               raise SystemExit("complete regression gate failed")
           PY
@@ -100,7 +100,7 @@ jobs:
 
   sandbox-acceptance:
     if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'implementation/universal-core' || github.head_ref == 'implementation/tru-13-provider-interop'))
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - name: Provision distribution sandbox package on disposable VM
@@ -112,6 +112,9 @@ jobs:
           dpkg-query -W bubblewrap util-linux python3
           /usr/bin/bwrap --version
           test "$(id -u)" != 0
+          for setting in kernel.apparmor_restrict_unprivileged_userns kernel.unprivileged_userns_clone user.max_user_namespaces; do
+            sysctl "$setting" 2>/dev/null || true
+          done
       - name: Check out review source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
