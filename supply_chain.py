@@ -12,7 +12,7 @@ import zipfile
 
 from toporepair import canonical
 
-FILES = tuple(sorted(("adapters.py", "collaboration.py", "history.py", "onboard.py",
+FILES = tuple(sorted(("adapters.py", "collaboration.py", "history.py", "isolation.py", "onboard.py",
                       "repair.py", "release_receipt.py", "resolver.py",
                       "supply_chain.py", "toporepair.py")))
 MANIFEST = "MANIFEST.json"
