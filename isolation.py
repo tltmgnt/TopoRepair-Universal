@@ -65,6 +65,23 @@ def execute(root, script, timeout):
                           stderr=subprocess.DEVNULL, close_fds=True,
                           timeout=timeout, check=False).returncode
 
+PROBE_FAILURES = {
+    81: "namespace-check-failed",
+    82: "resource-limit-check-failed",
+    83: "source-write-check-failed",
+    84: "scratch-check-failed",
+    85: "host-home-check-failed",
+    86: "capability-check-failed",
+}
+
+
+def probe_exit_status(code):
+    if type(code) is not int:
+        return "backend-or-probe-nonzero"
+    if code == 0:
+        return "passed"
+    return PROBE_FAILURES.get(code, "backend-or-probe-nonzero")
+
 
 def probe_status():
     """Distinguish preflight and execution failures without leaking host details."""
@@ -77,21 +94,26 @@ def probe_status():
     try:
         with tempfile.TemporaryDirectory(prefix="tru-isolation-probe-") as tmp:
             root = Path(tmp)
-            host_net = os.readlink("/proc/self/ns/net")
-            host_pid = os.readlink("/proc/self/ns/pid")
+            namespaces = {name: os.readlink("/proc/self/ns/" + name)
+                          for name in ("net", "pid", "user", "mnt", "ipc", "uts")}
             (root / "probe.py").write_text(
-                "import os,pathlib,resource\n"
-                + "assert os.readlink('/proc/self/ns/net') != " + repr(host_net) + "\n"
-                + "assert os.readlink('/proc/self/ns/pid') != " + repr(host_pid) + "\n"
-                + "assert resource.getrlimit(resource.RLIMIT_CORE) == (0,0)\n"
-                + "assert resource.getrlimit(resource.RLIMIT_NOFILE) == (64,64)\n"
-                + "assert resource.getrlimit(resource.RLIMIT_FSIZE) == (1048576,1048576)\n"
+                "import os,pathlib,resource,sys\n"
+                + "for name, original in " + repr(namespaces) + ".items():\n"
+                + " if os.readlink('/proc/self/ns/' + name) == original: sys.exit(81)\n"
+                + "for item, expected in ((resource.RLIMIT_CORE,0),(resource.RLIMIT_NOFILE,64),"
+                + "(resource.RLIMIT_FSIZE,1048576),(resource.RLIMIT_AS,536870912),"
+                + "(resource.RLIMIT_CPU,10),(resource.RLIMIT_NPROC,128)):\n"
+                + " if resource.getrlimit(item) != (expected,expected): sys.exit(82)\n"
                 + "try:\n pathlib.Path('/source/blocked').write_text('x')\n"
-                + "except OSError:\n pass\nelse:\n raise AssertionError('writable source')\n"
-                + "pathlib.Path('/tmp/scratch').write_text('ok')\n",
+                + "except OSError:\n pass\nelse:\n sys.exit(83)\n"
+                + "try:\n pathlib.Path('/tmp/scratch').write_text('ok')\n"
+                + "except OSError:\n sys.exit(84)\n"
+                + "if pathlib.Path('/home/runner').exists(): sys.exit(85)\n"
+                + "status = pathlib.Path('/proc/self/status').read_text().splitlines()\n"
+                + "if not any(line.startswith('CapEff:') and int(line.split()[1],16)==0 for line in status): sys.exit(86)\n",
                 encoding="utf-8")
             code = execute(root, "probe.py", 20)
-            return "passed" if code == 0 else "backend-or-probe-nonzero"
+            return probe_exit_status(code)
     except subprocess.TimeoutExpired:
         return "probe-timeout"
     except (OSError, ValueError, subprocess.SubprocessError):
