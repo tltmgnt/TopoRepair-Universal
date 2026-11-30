@@ -15,18 +15,21 @@ ENDPOINTS = {
     "xai": ("api.x.ai", "/v1/chat/completions", "XAI_API_KEY"),
     "anthropic": ("api.anthropic.com", "/v1/messages", "ANTHROPIC_API_KEY"),
     "google": ("generativelanguage.googleapis.com", "/v1beta/models/{model}:generateContent", "GEMINI_API_KEY"),
+    "deepseek": ("api.deepseek.com", "/chat/completions", "DEEPSEEK_API_KEY"),
+    "mistral": ("api.mistral.ai", "/v1/chat/completions", "MISTRAL_API_KEY"),
+    "qwen": ("dashscope-intl.aliyuncs.com", "/compatible-mode/v1/chat/completions", "DASHSCOPE_INTL_API_KEY"),
 }
 
 
 def task(category):
-    if category not in ACTIONS:
+    if not isinstance(category, str) or category not in ACTIONS:
         raise ValueError("unknown diagnostic category")
     return ("Select one advisory repair action. Return only a JSON object with key action. "
             "Allowed values: " + ", ".join(ACTIONS) + ". Diagnostic category: " + category + ".")
 
 
 def request_for(provider, model, category, key):
-    if provider not in ENDPOINTS:
+    if not isinstance(provider, str) or provider not in ENDPOINTS:
         raise ValueError("no built-in live endpoint for provider")
     if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", model):
         raise ValueError("explicit simple model ID required")
@@ -39,7 +42,7 @@ def request_for(provider, model, category, key):
         headers["Authorization"] = "Bearer " + key
         body = {"model": model, "input": prompt, "max_output_tokens": MAX_TOKENS,
                 "store": False, "background": False, "stream": False, "tools": []}
-    elif provider == "xai":
+    elif provider in ("xai", "deepseek", "mistral", "qwen"):
         headers["Authorization"] = "Bearer " + key
         body = {"model": model, "messages": [{"role": "user", "content": prompt}],
                 "max_tokens": MAX_TOKENS, "stream": False}
@@ -58,6 +61,11 @@ def request_for(provider, model, category, key):
 
 def https_post(host, path, headers, body):
     """One direct TLS connection: no proxy discovery, redirects or retries."""
+    fixed_paths = {(h, p) for h, p, _ in ENDPOINTS.values() if "{model}" not in p}
+    gemini_path = (host == ENDPOINTS["google"][0] and isinstance(path, str)
+                   and re.fullmatch(r"/v1beta/models/[A-Za-z0-9][A-Za-z0-9_.-]{0,127}:generateContent", path))
+    if not isinstance(host, str) or not isinstance(path, str) or ((host, path) not in fixed_paths and not gemini_path):
+        raise ValueError("unapproved provider destination")
     connection = http.client.HTTPSConnection(host, timeout=30, context=ssl.create_default_context())
     try:
         connection.request("POST", path, body=body, headers=headers)
@@ -74,7 +82,7 @@ def https_post(host, path, headers, body):
 def advisory(provider, model, category, *, allow_live=False, transport=https_post):
     if allow_live is not True:
         raise ValueError("explicit live opt-in required")
-    if provider not in ENDPOINTS:
+    if not isinstance(provider, str) or provider not in ENDPOINTS:
         raise ValueError("no built-in live endpoint for provider")
     key = os.environ.get(ENDPOINTS[provider][2])
     request = request_for(provider, model, category, key)
@@ -86,7 +94,7 @@ def advisory(provider, model, category, *, allow_live=False, transport=https_pos
         raise ValueError("invalid or oversized provider response")
     try:
         suggestion = proposal(provider, strict_json(raw))
-    except (ValueError, TypeError, KeyError, RecursionError):
+    except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
         raise ValueError("provider response rejected") from None
     report = {"schema": 1, "provider": provider, "model": model,
               "diagnostic_category": category, "suggestion": suggestion,
