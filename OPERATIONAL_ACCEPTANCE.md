@@ -197,3 +197,19 @@ does not certify skipped capabilities. Both draft PRs require
 review; neither main branch is changed by this cycle. No live
 API calls, production deployment, release approval or license
 clearance. Release disposition remains HOLD.
+
+
+### First candidate replay and corrective follow-up
+
+Run 46530330927 demonstrated successful hash-locked installation and
+native dependency-policy checks on all three Python runtimes. Native
+pytest collection failed because its existing importlib-based policy
+test loads the checker outside its normal package context; the first
+candidate imported its new helper incorrectly in that context.
+HedgeOps PR #116 now includes a corrective import change at
+adff76e8ccdd80601145155274b1efc76a45cafc. The TRU workflow is repinned
+to that exact commit and checker blob. Full regression results for
+the corrected candidate require fresh CI. The original three Bandit
+findings remain unresolved; no suppression was added. Lock compiler
+reproduction remains pending. The initial twelve commits were
+followed by this corrective upstream commit and two TRU commits.
