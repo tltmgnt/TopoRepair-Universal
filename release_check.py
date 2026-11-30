@@ -9,11 +9,12 @@ import sys
 import tempfile
 import unittest
 
-SOURCE_COMMIT = '2afca6f353eb01b8d05d3c82adc3100906969808'
+SOURCE_COMMIT = '156b9db39ce0f23541984f1aaecfdbcc47a35107'
 PINS = dict(line.split() for line in '''
 adapters.py 5501c824a10e7fef266c667acf7156bdfe153d08
 collaboration.py 7deaf1eb302f164b5d9924d8b81feb4aa724af05
 history.py 6cff1aa4c8b3d00d3e4acd8c6efb9a3cbf28b534
+onboard.py cdc3aa6f8da3c93fca99a8431146746c944131b8
 repair.py b12d47ebc683d23737c1d59835fe8f5db4b39cfb
 resolver.py 206c6ef419cce2006693abbba599adb845429ffe
 toporepair.py be0eb13336571fc8cca02f1e1762e3dc0447034b
@@ -22,12 +23,13 @@ tests/test_collaboration.py 0489b70bd1f15dacc32e40a87959160aa736ea6c
 tests/test_hardening.py ff20cf94d418450ff3382529f0d9e0f157a99f7a
 tests/test_history.py 2ccc9f9ae18e656d801c4600e40cbedac3cf2b4b
 tests/test_integrity.py 724c4cec91fc2d87872a4e6fc61d0fd4d5ed4e69
+tests/test_onboard.py 245eaa6250ae25ac83b8fa05c413859e87f8a07a
 tests/test_repair.py bbf7afd5dc3e23c7a5879b1506941961904d1a03
 tests/test_resolver.py 0cda86551a6b4725a3ad6ce86045da7a46374606
 tests/test_toporepair.py d6fac4464ff58cf99e835868d82d840ccd7079e5
 '''.strip().splitlines())
 SUITES = {'test_adapters.py': 8, 'test_collaboration.py': 8,
-          'test_hardening.py': 4, 'test_history.py': 8, 'test_integrity.py': 8, 'test_repair.py': 8,
+          'test_hardening.py': 4, 'test_history.py': 8, 'test_integrity.py': 8, 'test_onboard.py': 7, 'test_repair.py': 8,
           'test_resolver.py': 7, 'test_toporepair.py': 7}
 LIMIT = 1024 * 1024
 
@@ -67,7 +69,7 @@ def require_pass(result, expected):
         raise ValueError('required suite incomplete or failed')
 
 
-def run_suites():
+def run_suites(targets=None):
     # Executed only in the staged source directory using an explicit import path.
     root = Path.cwd()
     sys.path.insert(0, str(root))
@@ -77,10 +79,48 @@ def run_suites():
         result = unittest.TextTestRunner(stream=sys.stderr, verbosity=1).run(suite)
         require_pass(result, expected)
         rows[filename] = result.testsRun
-    print(json.dumps(rows, sort_keys=True))
+    onboarding = {}
+    if targets:
+        from onboard import inspect_slice
+        onboarding = {profile: inspect_slice(path, profile) for profile, path in sorted(targets.items())}
+    print(json.dumps({'suites': rows, 'onboarding': onboarding}, sort_keys=True))
 
 
-def audit(root):
+def target_paths(hedgeops=None, mathos=None):
+    if (hedgeops is None) != (mathos is None):
+        raise ValueError('supply both target source directories or neither')
+    if hedgeops is None:
+        return {}
+    targets = {'hedgeops': Path(hedgeops).resolve(strict=True),
+               'mathos': Path(mathos).resolve(strict=True)}
+    if not all(path.is_dir() for path in targets.values()) or targets['hedgeops'] == targets['mathos']:
+        raise ValueError('distinct target source directories required')
+    return targets
+
+
+def verify_worker(output, targets):
+    if not isinstance(output, dict) or set(output) != {'suites', 'onboarding'}:
+        raise ValueError('invalid worker envelope')
+    rows, onboarding = output['suites'], output['onboarding']
+    if (not isinstance(rows, dict) or set(rows) != set(SUITES) or
+            any(type(rows[k]) is not int or rows[k] != v for k, v in SUITES.items())):
+        raise ValueError('release suite count mismatch')
+    if not isinstance(onboarding, dict) or set(onboarding) != set(targets):
+        raise ValueError('onboarding result mismatch')
+    for profile, packet in onboarding.items():
+        if not isinstance(packet, dict) or set(packet) != {'report', 'sha256'}:
+            raise ValueError('invalid onboarding envelope')
+        report = packet['report']
+        if not isinstance(report, dict) or report.get('profile') != profile or report.get('kind') != 'repository-onboarding' or report.get('release_disposition') != 'HOLD' or report.get('execution_authorized') is not False:
+            raise ValueError('invalid onboarding report')
+        encoded = json.dumps(report, sort_keys=True, separators=(',', ':'), allow_nan=False)
+        if hashlib.sha256(encoded.encode()).hexdigest() != packet['sha256']:
+            raise ValueError('onboarding digest mismatch')
+    return rows, onboarding
+
+
+def audit(root, *, hedgeops=None, mathos=None):
+    targets = target_paths(hedgeops, mathos)
     with tempfile.TemporaryDirectory(prefix='tru-release-') as tmp:
         base = Path(tmp)
         dest = base / 'source'
@@ -92,22 +132,24 @@ def audit(root):
         env = {'PATH': os.defpath, 'HOME': str(home), 'TMPDIR': str(home),
                'PYTHONNOUSERSITE': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
         runner = Path(__file__).resolve()
-        result = subprocess.run([sys.executable, '-I', '-B', str(runner), '--worker'],
+        command = [sys.executable, '-I', '-B', str(runner), '--worker']
+        for profile, path in sorted(targets.items()):
+            command.extend(['--' + profile, str(path)])
+        result = subprocess.run(command,
                                 cwd=dest, env=env, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 text=True, timeout=120, check=False)
         if result.returncode != 0:
             raise ValueError('release test subprocess failed')
-        rows = json.loads(result.stdout)
-        if (not isinstance(rows, dict) or set(rows) != set(SUITES) or
-                any(type(rows[k]) is not int or rows[k] != v for k, v in SUITES.items())):
-            raise ValueError('release suite count mismatch')
-    report = {'schema': 1, 'source_commit': SOURCE_COMMIT, 'source_sha256': hashes,
+        rows, onboarding = verify_worker(json.loads(result.stdout), targets)
+    report = {'schema': 2, 'source_commit': SOURCE_COMMIT, 'source_sha256': hashes,
               'python': sys.version.split()[0], 'platform': sys.platform,
               'suites': rows, 'passed': sum(rows.values()), 'skipped': 0,
+              'onboarding': onboarding, 'target_scope': 'selected bytes only' if targets else 'not run',
               'scope': 'pinned offline source slice; trusted code, not a sandbox',
               'pending': ['cross-version-runtime', 'live-provider-compatibility',
-                          'security-audit', 'external-isolation', 'independent-review'],
+                          'security-audit', 'external-isolation', 'independent-review',
+                          'native-target-tests', 'licensing-review', 'full-checkout-ci'],
               'release_disposition': 'HOLD', 'execution_authorized': False}
     encoded = json.dumps(report, sort_keys=True, separators=(',', ':'), allow_nan=False)
     return {'report': report, 'sha256': hashlib.sha256(encoded.encode()).hexdigest()}
@@ -116,13 +158,15 @@ def audit(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, default=Path(__file__).resolve().parent)
+    parser.add_argument('--hedgeops', type=Path, help='Reviewed local HedgeOps source directory')
+    parser.add_argument('--mathos', type=Path, help='Reviewed local MathOS source directory')
     parser.add_argument('--worker', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
         if args.worker:
-            run_suites()
+            run_suites(target_paths(args.hedgeops, args.mathos))
         else:
-            print(json.dumps(audit(args.source), indent=2, sort_keys=True))
+            print(json.dumps(audit(args.source, hedgeops=args.hedgeops, mathos=args.mathos), indent=2, sort_keys=True))
     except (OSError, ValueError, TypeError, subprocess.SubprocessError):
         parser.exit(1, 'release validation rejected; no release authorized\n')
 
