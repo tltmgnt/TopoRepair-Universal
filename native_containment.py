@@ -1,4 +1,4 @@
-"""Run two exact historical native test profiles under required isolation.
+"""Run exact historical native test profiles under required isolation.
 
 Review utility, not a general-purpose service or independent certification.
 """
@@ -29,9 +29,16 @@ WORKBENCH = {
     "mathos/mathos/proof_analysis/tga_level6.py": "5aff7e6c5528c1cd47e469cd2dcbb721db71a7b99cd633866718db10afde52bb",
     "mathos/mathos/tga_theorem.py": "a51ac7448521b6041bbea131bf547ac88f8d529aa08280198c702b67834290f5",
 }
+HTTP = {name: sha for name, sha in WORKBENCH.items()
+        if name != "hedgeops/tests/test_tga_source_trust.py"}
+HTTP.update({
+    "hedgeops/tests/test_tga_http.py": "0d00202376bdf7c6c78b14b2e1abcf08341cfe63c5ed63de99831c50924a28b8",
+    "hedgeops/tools/tga_workbench.html": "a86d34e8b990264d4129c592c190a42f23ee45c3445572f8977fa3363b2bc575",
+})
 PROFILES = {
     "commercial-pilot": (PILOT, "test_commercial_pilot.py", 5),
     "workbench-source-trust": (WORKBENCH, "test_tga_source_trust.py", 6),
+    "workbench-loopback-http": (HTTP, "test_tga_http.py", 8),
 }
 LIMIT = 256 * 1024
 
