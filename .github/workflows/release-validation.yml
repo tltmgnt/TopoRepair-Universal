@@ -92,7 +92,7 @@ jobs:
           sys.path.insert(0, str(pathlib.Path.cwd()))
           suite = unittest.TestLoader().discover("tests")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if (result.testsRun != 117 or not result.wasSuccessful() or result.skipped
+          if (result.testsRun != 123 or not result.wasSuccessful() or result.skipped
                   or result.expectedFailures or result.unexpectedSuccesses):
               raise SystemExit("complete regression gate failed")
           PY
@@ -410,3 +410,44 @@ jobs:
           if result.testsRun != 6 or not result.wasSuccessful() or result.skipped:
               raise SystemExit("native source trust regression rejected")
           PY
+
+  native-execution-containment:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'implementation/tru-20-release-candidate')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - name: Provision distribution sandbox on disposable VM
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y bubblewrap
+          dpkg-query -W bubblewrap util-linux python3 git
+          test "$(id -u)" != 0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: tru
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tltmgnt/Grok-HedgeOps-DTI
+          ref: cbbd305dd263843170d6f1ba903c354ef475113b
+          path: hedgeops
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tltmgnt/MathOS
+          ref: 6fd704460f6db1f028ce65cf4e56aea6961910b3
+          path: mathos
+          persist-credentials: false
+      - name: Require isolated commercial pilot and source trust suites
+        working-directory: tru
+        shell: bash
+        env:
+          SUBJECT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SUBJECT_COMMIT"
+          test "$(git -C ../hedgeops rev-parse HEAD)" = cbbd305dd263843170d6f1ba903c354ef475113b
+          test "$(git -C ../mathos rev-parse HEAD)" = 6fd704460f6db1f028ce65cf4e56aea6961910b3
+          /usr/bin/python3 -I -B -c 'import sys; sys.path.insert(0, "."); from native_containment import main; main()' --hedgeops ../hedgeops --mathos ../mathos --allow-run
