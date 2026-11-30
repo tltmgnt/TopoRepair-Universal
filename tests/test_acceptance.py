@@ -1,4 +1,8 @@
 import itertools
+import json
+from pathlib import Path
+import subprocess
+import sys
 import unittest
 
 from acceptance import assess, assess_operational, CONCLUSIONS, PENDING, REQUIRED, OPERATIONAL_REQUIRED
@@ -98,6 +102,39 @@ class OperationalAcceptanceTests(unittest.TestCase):
         self.assertEqual(packet, assess_operational(COMMIT, 123, 1, dict(reversed(list(green.items())))))
         self.assertNotEqual(packet["sha256"], assess_operational(COMMIT, 123, 2, green)["sha256"])
         self.assertNotEqual(packet["sha256"], assess(COMMIT, 123, 1, GREEN)["sha256"])
+
+
+
+class AcceptanceProcessTests(unittest.TestCase):
+    def invoke(self, groups, operational=False):
+        root = Path(__file__).resolve().parents[1]
+        args = [sys.executable, "-I", "-B", "-c",
+                'import sys; sys.path.insert(0, "."); from acceptance import main; raise SystemExit(main())',
+                "--commit", COMMIT, "--run-id", "123", "--attempt", "1"]
+        if operational:
+            args.append("--operational")
+        for name, status in groups.items():
+            args.extend(["--" + name, status])
+        return subprocess.run(args, cwd=root, capture_output=True, text=True, timeout=15)
+
+    def test_engineering_cli_exit_status_matches_report(self):
+        for status in CONCLUSIONS:
+            result = self.invoke({**GREEN, "sandbox-acceptance": status})
+            report = json.loads(result.stdout)["report"]
+            self.assertEqual(result.returncode, 0 if status == "success" else 1)
+            self.assertEqual(report["engineering_gate"], "passed" if status == "success" else "blocked")
+
+    def test_operational_cli_exit_status_matches_report_and_missing_group_fails(self):
+        green = dict.fromkeys(OPERATIONAL_REQUIRED, "success")
+        for status in CONCLUSIONS:
+            result = self.invoke({**green, "native-hedgeops-candidate": status}, operational=True)
+            report = json.loads(result.stdout)["report"]
+            self.assertEqual(result.returncode, 0 if status == "success" else 1)
+            self.assertEqual(report["operational_gate"], "passed" if status == "success" else "blocked")
+            self.assertEqual(report["engineering_gate"], "passed")
+        del green["native-mathos"]
+        result = self.invoke(green, operational=True)
+        self.assertNotEqual(result.returncode, 0)
 
 
 if __name__ == "__main__":
