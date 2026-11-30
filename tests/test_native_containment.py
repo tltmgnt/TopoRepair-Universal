@@ -97,5 +97,51 @@ class NativeContainmentTests(unittest.TestCase):
                 run.assert_called_once()
 
 
+    def test_direct_operations_have_fixed_source_rosters(self):
+        self.assertEqual(set(n.DIRECT), {"pilot-replay", "workbench-presets"})
+        self.assertEqual(len(n.DIRECT["pilot-replay"][0]), 4)
+        self.assertEqual(len(n.DIRECT["workbench-presets"][0]), 8)
+        for pins, script in n.DIRECT.values():
+            self.assertFalse(any("/tests/" in name for name in pins))
+            compile(script, "check.py", "exec")
+
+    def test_direct_operation_rejects_missing_consent_or_unknown_operation(self):
+        with patch.object(n, "read_sources") as read, patch.object(n.isolation, "probe") as probe:
+            for value in (False, 1, None):
+                with self.assertRaises(ValueError):
+                    n.direct_review("h", "m", "pilot-replay", allow_run=value)
+            for operation in ("arbitrary-script", [], None):
+                with self.assertRaises(ValueError):
+                    n.direct_review("h", "m", operation, allow_run=True)
+            read.assert_not_called()
+            probe.assert_not_called()
+
+    def test_direct_operation_fails_closed(self):
+        with patch.object(n, "read_sources", return_value={}), patch.object(n.isolation, "probe", return_value=False), patch.object(n.isolation, "execute") as run:
+            with self.assertRaisesRegex(ValueError, "probe failed"):
+                n.direct_review("h", "m", "pilot-replay", allow_run=True)
+            run.assert_not_called()
+        with patch.object(n, "read_sources", return_value={}), patch.object(n.isolation, "probe", return_value=True), patch.object(n.isolation, "execute", return_value=1) as run:
+            with self.assertRaisesRegex(ValueError, "direct review failed"):
+                n.direct_review("h", "m", "pilot-replay", allow_run=True)
+            run.assert_called_once()
+
+    def test_direct_operation_stages_only_reviewed_inputs(self):
+        for operation, (pins, script) in n.DIRECT.items():
+            data = {name: name.encode() for name in pins}
+            def execute(root, filename, timeout):
+                self.assertEqual({p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()},
+                                 set(pins) | {"check.py"})
+                self.assertEqual((root / filename).read_text(), script)
+                self.assertEqual(timeout, 20)
+                return 0
+            with patch.object(n, "read_sources", return_value=data) as read, patch.object(n.isolation, "probe", return_value=True), patch.object(n.isolation, "execute", side_effect=execute):
+                report = n.direct_review("h", "m", operation, allow_run=True)
+                read.assert_called_once_with("h", "m", pins)
+                self.assertEqual(report["operation"], operation)
+                self.assertEqual(report["release_disposition"], "HOLD")
+                self.assertIs(report["execution_authorized"], False)
+
+
 if __name__ == "__main__":
     unittest.main()
