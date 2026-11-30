@@ -92,7 +92,7 @@ jobs:
           sys.path.insert(0, str(pathlib.Path.cwd()))
           suite = unittest.TestLoader().discover("tests")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if (result.testsRun != 115 or not result.wasSuccessful() or result.skipped
+          if (result.testsRun != 117 or not result.wasSuccessful() or result.skipped
                   or result.expectedFailures or result.unexpectedSuccesses):
               raise SystemExit("complete regression gate failed")
           PY
@@ -199,6 +199,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Confirm native source and install reviewed wheel-only lock
+        id: native_install
         shell: bash
         run: |
           set -euo pipefail
@@ -208,21 +209,31 @@ jobs:
           python -m venv "$RUNNER_TEMP/hedgeops-venv"
           "$RUNNER_TEMP/hedgeops-venv/bin/python" -m pip install --require-hashes --only-binary=:all: -r requirements-dev.txt
           "$RUNNER_TEMP/hedgeops-venv/bin/python" -m pip check
-      - name: Native dependency policy and offline regression
+      - name: Native dependency policy
+        if: '!cancelled() && steps.native_install.outcome == ''success'''
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/hedgeops-home"
           py="$RUNNER_TEMP/hedgeops-venv/bin/python"
           env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP/hedgeops-home" PYTHONDONTWRITEBYTECODE=1 "$py" scripts/check_dependency_policy.py
+      - name: Native offline regression
+        if: '!cancelled() && steps.native_install.outcome == ''success'''
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/hedgeops-home"
+          py="$RUNNER_TEMP/hedgeops-venv/bin/python"
           env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP/hedgeops-home" PYTHONDONTWRITEBYTECODE=1 "$py" release_check.py --verbose
       - name: Native static security scan
-        if: matrix.python-version == '3.12'
+        if: '!cancelled() && steps.native_install.outcome == ''success'' && matrix.python-version == ''3.12'''
         run: |
+          mkdir -p "$RUNNER_TEMP/hedgeops-home"
           env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP/hedgeops-home" "$RUNNER_TEMP/hedgeops-venv/bin/python" -m bandit -r . -x ./tests,./.venv -ll
       - name: Native dependency vulnerability audit
-        if: matrix.python-version == '3.12'
+        if: '!cancelled() && steps.native_install.outcome == ''success'' && matrix.python-version == ''3.12'''
         run: |
+          mkdir -p "$RUNNER_TEMP/hedgeops-home"
           env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP/hedgeops-home" "$RUNNER_TEMP/hedgeops-venv/bin/python" -m pip_audit
 
   native-mathos:
