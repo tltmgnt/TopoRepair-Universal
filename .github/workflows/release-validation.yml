@@ -1,0 +1,77 @@
+name: TRU scoped release validation
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tru-validation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  offline-validation:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'implementation/universal-core')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.10', '3.12', '3.13']
+    steps:
+      - name: Check out review source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: tru
+          persist-credentials: false
+      - name: Check out reviewed HedgeOps source (read-only)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tltmgnt/Grok-HedgeOps-DTI
+          ref: fe0b73efd7573fad9428341ebe4cac963cd5047c
+          path: hedgeops
+          persist-credentials: false
+      - name: Check out reviewed MathOS source (read-only)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tltmgnt/MathOS
+          ref: 6fd704460f6db1f028ce65cf4e56aea6961910b3
+          path: mathos
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Confirm target checkout identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C hedgeops rev-parse HEAD)" = fe0b73efd7573fad9428341ebe4cac963cd5047c
+          test "$(git -C mathos rev-parse HEAD)" = 6fd704460f6db1f028ce65cf4e56aea6961910b3
+          git -C tru rev-parse HEAD
+          python --version
+      - name: Run and reproduce pinned integrated release report
+        working-directory: tru
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -I -B release_check.py --hedgeops ../hedgeops --mathos ../mathos > "$RUNNER_TEMP/tru-report-1.json"
+          python -I -B release_check.py --hedgeops ../hedgeops --mathos ../mathos > "$RUNNER_TEMP/tru-report-2.json"
+          cmp "$RUNNER_TEMP/tru-report-1.json" "$RUNNER_TEMP/tru-report-2.json"
+          cat "$RUNNER_TEMP/tru-report-1.json"
+      - name: Run complete regression suite with exact count and no skips
+        working-directory: tru
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -I -B - <<'PY'
+          import pathlib
+          import sys
+          import unittest
+          sys.path.insert(0, str(pathlib.Path.cwd()))
+          suite = unittest.TestLoader().discover("tests")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if (result.testsRun != 74 or not result.wasSuccessful() or result.skipped
+                  or result.expectedFailures or result.unexpectedSuccesses):
+              raise SystemExit("complete regression gate failed")
+          PY
+          test -z "$(git status --porcelain --untracked-files=all)"
