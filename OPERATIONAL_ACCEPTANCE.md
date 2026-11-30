@@ -413,3 +413,52 @@ remain outside mandatory containment. Independent review of the
 dynamic execution design and enforcement for direct operational
 use remain prerequisites. No live provider calls or deployments.
 Release disposition HOLD. Inspect fresh exact-commit CI results.
+
+
+## TRU-28 — direct review boundary and process-level gate correction
+
+TRU-27 run [46534294733](https://github.com/tltmgnt/TopoRepair-Universal/actions/runs/46534294733)
+at 30091119b40d855a9f5736b221b52b6e48926ccf completed with all
+three isolated native profiles (5+6+8 = 19 tests) passing in job
+142256198754. The native HedgeOps 3.12 job 142256198506 still failed
+on two B102 findings despite 686 passed and 46 skipped native tests
+and no known vulnerabilities reported by pip-audit. Critically, the
+operational-acceptance job 142256511092 printed operational_gate=blocked
+but was marked success: the Python -c wrapper discarded main's return
+code. The overall workflow still failed because of the static scan.
+That historical aggregate job's green status must not be relied on.
+The same exit-code flaw affected the engineering wrapper.
+
+TRU-28 corrects both acceptance wrappers to raise SystemExit(main())
+and applies the same explicit convention to other imported CLI wrappers.
+Two subprocess-level regression methods exercise the real invocation
+for success, failure, cancellation, skipped and missing groups,
+checking both the JSON verdict and the operating-system exit status.
+The required operational job must now fail while the native scan fails.
+
+The supported native_containment.py CLI additionally accepts exactly
+two fixed synthetic review operations via --operation with --allow-run:
+pilot-replay (original commercial pilot CLI build/replay, four pinned
+files) and workbench-presets (original verified-byte loader and seven
+preset analysis/replays, eight pinned files). It checks all selected
+bytes before a successful isolation probe, stages only those files,
+and executes each operation in a fresh required Bubblewrap session.
+No arbitrary script, model, caller-supplied CLI parameters, credentials,
+or environment are forwarded; no host fallback. Only advisory status
+and source fingerprints are returned. The commercial report is held
+inside sandbox scratch and not exported. The workbench direct review
+uses the verified-source loader, not the server entrypoint or Git
+clean-tree startup guard; it does not expose a service. Four new
+offline methods cover the fixed rosters, explicit consent, rejection
+of unsupported operations, probe/child failure and exact staging.
+CI requires both real operations in addition to the original 19 tests.
+
+Core required counts are 133 complete / 124 pinned tests, 27 pinned
+files. Existing target source pins and target repositories are
+unchanged; this is mandatory isolation within the new supported
+review entrypoint, not universal enforcement over legacy direct
+calls. The two B102 findings remain open and no scan exceptions
+are added. Independent security review and an operator-controlled
+deployment boundary excluding unsupported direct execution remain
+necessary before production use. No live API requests, trading,
+publication, branch protection change or deployment. Release HOLD.
