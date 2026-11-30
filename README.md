@@ -416,3 +416,63 @@ No live model calls, production changes, package installations or
 vulnerability scans were performed. The temporary repair runner still
 requires trusted gate scripts and external isolation. Next: release
 validation with exact source fingerprints and explicit remaining gates.
+
+
+## Version 0.8 — enterprise release validation (TRU-08)
+
+The manual release runner pins all 13 core source and test files at
+commit 28cd6b5cca91c5f998803d416a4becaf2df8bdf2 by Git blob ID.
+Each local file was checked against the corresponding GitHub blob before
+running the tests. The runner stages only the allowlisted files in a fresh
+temporary directory, records SHA-256 content fingerprints, and uses an
+isolated-mode Python subprocess with a reduced environment. Each of seven
+required suites must have its exact expected count, with no failures,
+errors, skips, expected failures or unexpected successes.
+
+```sh
+python -B release_check.py > /private/release-evidence.json
+python -B -m unittest discover -s tests -p test_release_check.py -v
+python -B -m unittest discover -s tests -q
+```
+
+The pinned release profile ran 54/54 tests on Linux Python 3.13.5
+with zero skips. A second fresh run reproduced the JSON byte-for-byte.
+Canonical report SHA-256:
+`fcbdcf30b601756b204fd380f9dc774902f420ac35a6f59e7cc6f0993a749827`.
+
+Six separate release-runner tests passed, covering exact suite counts,
+missing source, altered content, symlinks, worker failures and skipped
+or otherwise incomplete tests. The complete local suite then passed
+60/60 tests in 8.264 seconds. Counts are cumulative distinct test
+methods, not a sum of repeated runs. The runner and its tests are
+trusted separately from the pinned 13-file profile.
+
+### v1.0 acceptance disposition: HOLD
+
+| Gate | Evidence |
+|---|---|
+| Pinned core and test source identity | 13/13 verified |
+| Pinned offline release tests | 54/54, zero skips |
+| Reproducible report | Byte-identical repeat |
+| Release-runner and combined regression | 6/6 and 60/60 |
+| Python 3.10 and 3.12 | Not executed |
+| Live provider compatibility | Not executed |
+| Independent security review and vulnerability assessment | Pending |
+| External filesystem/network isolation | Pending |
+| Full repository checkout and CI | Pending |
+| License/redistribution and release approval | Pending |
+
+GitHub DNS resolution failed from the local runner; no complete clone
+was available. The scoped local files were verified via the GitHub
+connector. No packages were installed, live APIs called, CI workflows
+activated, or production deployment performed. There is no v1.0 tag or
+release approval.
+
+This is a reproducible pinned-source test runner, not an OS security
+sandbox or a general mathematical certificate. The test runner and
+its source pins require deliberate review when the code changes.
+The release evidence reports HOLD and execution_authorized=false,
+even when all scoped tests pass. A release report hash is not an
+authenticated signature or independent audit. Before release, complete
+the outstanding checks in a trusted environment and obtain explicit
+maintainer approval. No automatic release, merge or deployment.
