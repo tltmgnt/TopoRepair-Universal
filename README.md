@@ -315,3 +315,57 @@ python -m unittest discover -s tests -v
 Next: cross-model collaborative verification with disagreement handling
 and independent evidence requirements, without treating model consensus
 as proof of correctness.
+
+
+## Version 0.6 — cross-model collaborative verification (TRU-06)
+
+The offline panel evaluates two to ten distinct, explicitly declared provider
+profiles against the same local incident. The request contains exactly:
+
+- `incident`: graph, changed and diagnostic as in the original topology input,
+  without provider or response fields.
+- `providers`: a list of distinct names from the ten offline profiles.
+- `submissions`: a mapping from provider name to an envelope containing
+  `incident_sha256` and `response`. Missing entries are permitted but cannot
+  produce consensus. The context digest is computed as
+  `digest(canonical(incident))` using toporepair.py.
+
+Responses use the existing strict proposal formats. Each accepted response
+contributes one unweighted vote for an enumerated advisory action. Missing,
+malformed, stale-context and unexpected submissions cannot produce complete
+alignment. Only a unanimous complete panel matching the deterministic
+classifier is labeled aligned-review-required. A unanimous panel conflicting
+with the classifier or a split panel is disagreement-review-required;
+a missing or rejected vote produces incomplete-review-required.
+All outcomes require fresh regression, security and independent review.
+The deterministic classifier is a heuristic, not a correctness oracle.
+
+```sh
+python collaboration.py panel.json > panel-evidence.json
+python collaboration.py panel.json --verify panel-evidence.json
+python -m unittest discover -s tests -v
+```
+
+Replay recomputes the full report and compares canonical JSON (including
+exact Boolean versus numeric types), not merely a supplied checksum.
+Reports include the context and request hashes, accepted response hashes,
+profile labels, normalized actions and vote counts, but no raw logs or
+response content. Keep the original request privately for replay. Both CLI
+inputs are capped at 1 MiB each.
+
+No network, paid APIs, automatic model orchestration, code generation or
+repair execution occurs in this panel. Provider labels and context binding
+are operator-supplied claims, not authenticated model identities, signatures,
+or proof of independent reasoning. Identical or correlated models may
+agree incorrectly. No quorum or agreement is a mathematical proof or
+authorization. The panel packet is not yet an accepted history ledger
+record type; retain it separately. No previous validation gate is waived.
+
+Local validation: Python 3.13.5, 46 unittest methods passed in 9.486 seconds,
+including eight new panel tests covering all ten synthetic profiles,
+unanimous conflict with the deterministic classifier, majority disagreement,
+missing/stale votes, malformed/tool responses, duplicate/unknown profiles,
+rehashed type substitutions and deterministic nonmutating replay.
+
+Next: mathematical integrity and security assurance, with stricter schemas
+and independently replayable evidence across the existing components.
