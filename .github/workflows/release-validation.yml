@@ -58,6 +58,18 @@ jobs:
           python -I -B release_check.py --hedgeops ../hedgeops --mathos ../mathos > "$RUNNER_TEMP/tru-report-2.json"
           cmp "$RUNNER_TEMP/tru-report-1.json" "$RUNNER_TEMP/tru-report-2.json"
           cat "$RUNNER_TEMP/tru-report-1.json"
+      - name: Reproduce and verify selected source candidate
+        working-directory: tru
+        shell: bash
+        run: |
+          set -euo pipefail
+          commit="$(git rev-parse HEAD)"
+          out="$(mktemp -d)"
+          python -I -B -c 'import sys; sys.path.insert(0, "."); from supply_chain import main; main()' build "$out/candidate-a.zip" --commit "$commit" > "$out/build.json"
+          python -I -B -c 'import sys; sys.path.insert(0, "."); from supply_chain import main; main()' build "$out/candidate-b.zip" --commit "$commit" > "$out/build-b.json"
+          cmp "$out/candidate-a.zip" "$out/candidate-b.zip"
+          checksum="$(sha256sum "$out/candidate-a.zip" | cut -d' ' -f1)"
+          python -I -B -c 'import sys; sys.path.insert(0, "."); from supply_chain import main; main()' verify "$out/candidate-a.zip" --commit "$commit" --expected-sha256 "$checksum"
       - name: Run complete regression suite with exact count and no skips
         working-directory: tru
         shell: bash
@@ -70,7 +82,7 @@ jobs:
           sys.path.insert(0, str(pathlib.Path.cwd()))
           suite = unittest.TestLoader().discover("tests")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if (result.testsRun != 89 or not result.wasSuccessful() or result.skipped
+          if (result.testsRun != 97 or not result.wasSuccessful() or result.skipped
                   or result.expectedFailures or result.unexpectedSuccesses):
               raise SystemExit("complete regression gate failed")
           PY
