@@ -26,10 +26,10 @@ class NativeContainmentTests(unittest.TestCase):
         return h, m, profiles
 
     def test_fixed_profile_rosters(self):
-        self.assertEqual(len(n.PILOT), 5)
-        self.assertEqual(len(n.WORKBENCH), 9)
-        self.assertEqual(len(n.HTTP), 10)
-        self.assertEqual(len(set().union(*(set(row[0]) for row in n.PROFILES.values()))), 16)
+        self.assertEqual(len(n.PILOT), 7)
+        self.assertEqual(len(n.WORKBENCH), 16)
+        self.assertEqual(len(n.HTTP), 17)
+        self.assertEqual(len(set().union(*(set(row[0]) for row in n.PROFILES.values()))), 25)
         self.assertEqual(sum(row[2] for row in n.PROFILES.values()), 19)
         for pins, filename, count in n.PROFILES.values():
             self.assertIn("hedgeops/tests/" + filename, pins)
@@ -99,8 +99,8 @@ class NativeContainmentTests(unittest.TestCase):
 
     def test_direct_operations_have_fixed_source_rosters(self):
         self.assertEqual(set(n.DIRECT), {"pilot-replay", "workbench-presets"})
-        self.assertEqual(len(n.DIRECT["pilot-replay"][0]), 4)
-        self.assertEqual(len(n.DIRECT["workbench-presets"][0]), 8)
+        self.assertEqual(len(n.DIRECT["pilot-replay"][0]), 6)
+        self.assertEqual(len(n.DIRECT["workbench-presets"][0]), 15)
         for pins, script in n.DIRECT.values():
             self.assertFalse(any("/tests/" in name for name in pins))
             compile(script, "check.py", "exec")

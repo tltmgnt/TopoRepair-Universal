@@ -492,3 +492,13 @@ or workflow changes were introduced. This cycle intentionally stops
 additional feature development at the independent-review boundary.
 A qualified independent reviewer is still unassigned. Release
 disposition remains HOLD; no live provider calls or deployment.
+
+### Native loader repair candidate
+
+The native jobs now validate HedgeOps commit
+`1f224c3ec816aca6b7b405cc122e87d286a5b4de`. The commercial pilot and TGA
+workbench compare the selected checkout against their source fingerprints
+and import their shipped implementations. The containment profiles stage
+the same pinned implementations. The static scan and operational aggregate
+retain their original failure conditions. Independent security review
+and production approval remain open.

@@ -12,14 +12,23 @@ import tempfile
 import isolation
 
 PILOT = {
-    "hedgeops/tools/commercial_pilot.py": "55cf19e7ee275a16b1f320743cfc5e20cc5d43c281f3ca429dc02d12ad7bec15",
+    "hedgeops/tools/_reviewed/commercialization/readiness.py": "cac2ec2f3c7c612cd671be157adc8cccdfa6d5dab728b8f4f43f6df068c96f5d",
+    "hedgeops/tools/_reviewed/commercialization/demo.py": "b822ac21138ffa05de8d440bb677600dfe88f36a55af509d8cdd967614a7477b",
+    "hedgeops/tools/commercial_pilot.py": "e2f5aa7575e7239f6f3a5e3a9c3c41d50fb92dd4d41bb67411025be3735501d7",
     "hedgeops/tests/test_commercial_pilot.py": "ee5c32e617af87c88c62ce40449bcab7205f1c8383efe27e9544358bba8868c0",
     "hedgeops/market_regime_policy.py": "3e049edca36a70b2a9d9d073559cda14849d4a00bbecc781a6d0d79b4d563453",
     "mathos/commercialization/demo.py": "b822ac21138ffa05de8d440bb677600dfe88f36a55af509d8cdd967614a7477b",
     "mathos/commercialization/readiness.py": "cac2ec2f3c7c612cd671be157adc8cccdfa6d5dab728b8f4f43f6df068c96f5d",
 }
 WORKBENCH = {
-    "hedgeops/tools/tga_workbench.py": "3ac62520303db2ac61567d612a8282968c54d1b526e628caf054a3d0e8c62a80",
+    "hedgeops/tools/_reviewed/mathos/tga_theorem.py": "a51ac7448521b6041bbea131bf547ac88f8d529aa08280198c702b67834290f5",
+    "hedgeops/tools/_reviewed/mathos/proof_analysis/tga_level6.py": "5aff7e6c5528c1cd47e469cd2dcbb721db71a7b99cd633866718db10afde52bb",
+    "hedgeops/tools/_reviewed/mathos/proof_analysis/tga_engine.py": "5ae09b1e9c100619dd6777c9355c88c74008c26556f1aa4ea38f24569faa48fc",
+    "hedgeops/tools/_reviewed/mathos/proof_analysis/gap_analysis.py": "3fec17c2113938cbdb04fe8f4064680fe39eddd58b2b4d0d18bb266e6589564d",
+    "hedgeops/tools/_reviewed/mathos/proof_analysis/certification_audit.py": "b30ef708b1ee6a42e4232e97a60639480af586b35ecf7d1966e59cd7f969441f",
+    "hedgeops/tools/_reviewed/mathos/proof_analysis/__init__.py": "0e8d970d871f4081bf147b354afa665b01f2bfb75b0a64e311df4c94fc864403",
+    "hedgeops/tools/_reviewed/mathos/__init__.py": "e92f29f1379b38e638e43bde7d3969896157184d77d571a8546ae3ca125521c9",
+    "hedgeops/tools/tga_workbench.py": "e80c67872231239dbf77aba89802a49387beacbeaeffad66f1ca6a39bc3ef92e",
     "hedgeops/tests/test_tga_source_trust.py": "ef2c2de8599c444875406ecbbef6440738b29b38d6442a840c8419d947eb90ac",
     "mathos/mathos/__init__.py": "e92f29f1379b38e638e43bde7d3969896157184d77d571a8546ae3ca125521c9",
     "mathos/mathos/proof_analysis/__init__.py": "0e8d970d871f4081bf147b354afa665b01f2bfb75b0a64e311df4c94fc864403",
