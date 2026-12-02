@@ -919,3 +919,73 @@ A successful scoped fixture would not establish hostile-code containment,
 aggregate cgroup limits, native target validation, live model
 interoperability, or independent production certification. The branch
 protection policy is unchanged. Release disposition remains HOLD.
+
+
+## TRU-20 — consolidated release candidate acceptance
+
+PR #2 was merged after successful TRU-19 validation (run 46525243418).
+See [v1.0 release candidate acceptance dossier](RELEASE_CANDIDATE.md)
+for exact historical job references, verified scope and remaining gates.
+TRU-20 continues on a new review branch from the merged main tree.
+
+The acceptance.py release orchestration utility records the exact
+subject commit, run ID, attempt and both required CI job group results.
+The new aggregate workflow job fails unless the complete offline matrix
+and actual sandbox acceptance succeed. The 106 pinned and 115 complete
+test counts are required per runtime, with six new regression methods.
+The summary is advisory: it is not authenticated provenance or independent
+approval. All production acceptance requirements remain pending and
+publication and execution authorization are false. See exact-commit CI
+for actual results. No release tag, publication, deployment or live
+model requests are made; release disposition remains HOLD.
+
+
+## TRU-21 — native operational acceptance
+
+The [operational acceptance register](OPERATIONAL_ACCEPTANCE.md) records
+the successful TRU-20 baseline, target-native test scopes, license file
+identities, and independent review requirements. Additional CI jobs
+attempt the original HedgeOps locked dependency, native policy,
+regression and security checks and MathOS's nine-test symbolic evidence
+replay suite on exact reviewed commits. These jobs are distinct from
+the existing aggregate engineering gate; their failures fail the
+overall workflow. No target repositories or their workflow settings
+are changed. No new TopoRepair test methods are added; 115 complete /
+106 pinned tests remain required per runtime. Consult fresh exact-commit
+logs for actual native results. License text identity is not rights
+clearance, and the source-only candidate archive omits licensing
+materials. Production release remains HOLD.
+
+
+## TRU-22 — native validation diagnostics and license-aware candidate
+
+TRU-21 run 46528933411 passed all five engineering jobs and the nine
+native MathOS symbolic evidence tests. The three HedgeOps jobs failed:
+Python 3.10 at a hash-mode CacheControl extra requirement; Python
+3.12/3.13 at the missing active workflows directory in the native
+policy checker. See [the operational register](OPERATIONAL_ACCEPTANCE.md)
+for exact job IDs, remediation requirements and limitations.
+
+Independent native checks now report separately after successful
+locked installation, without bypassing any failure. The schema-2
+source candidate includes the pinned Apache-2.0 LICENSE bytes alongside
+ten source modules. Missing/modified license bytes and unreviewed
+NOTICE paths are rejected. The new profile requires 108 pinned and
+117 complete tests per runtime, with 25 pinned files. This is not
+full license clearance or an upstream fix. No target repository
+modifications, publication, paid API requests or deployment occur;
+release disposition remains HOLD.
+
+
+## TRU-23 — cross-repository bug resolution candidate
+
+See [the operational register](OPERATIONAL_ACCEPTANCE.md) and
+[HedgeOps draft PR #116](https://github.com/tltmgnt/Grok-HedgeOps-DTI/pull/116).
+The candidate corrects active/paused workflow lookup while preserving
+the existing safety assertions, and retains the CacheControl filecache
+extra with all original hash entries. TopoRepair now validates the
+exact draft candidate separately from its original onboarding pins.
+Compiler reproduction and remaining Bandit findings are unresolved;
+no security exceptions or workflow reactivation are introduced.
+Core counts remain 117 complete and 108 pinned. Review fresh CI
+before accepting any native correction. Release disposition HOLD.

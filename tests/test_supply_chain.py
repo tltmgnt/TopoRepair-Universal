@@ -12,6 +12,7 @@ COMMIT = "a" * 40
 
 def sources():
     files = {name: b"# reviewed fixture\n" for name in FILES}
+    files["LICENSE"] = (Path(__file__).resolve().parents[1] / "LICENSE").read_bytes()
     files["adapters.py"] = b"import json\nfrom toporepair import canonical\n"
     return files
 
@@ -28,6 +29,10 @@ class SupplyChainTests(unittest.TestCase):
         self.assertEqual(result["manifest"]["imports"]["local_modules"], ["toporepair"])
         self.assertEqual(result["manifest"]["imports"]["third_party_direct_imports"], [])
         self.assertEqual(result["manifest"]["files"]["adapters.py"]["sha256"], sha(files["adapters.py"]))
+        self.assertEqual(result["manifest"]["schema"], 2)
+        self.assertEqual(result["manifest"]["license"]["declared"], "Apache-2.0")
+        self.assertEqual(result["manifest"]["license"]["sha256"], sha(files["LICENSE"]))
+        self.assertIs(result["manifest"]["license"]["rights_review_required"], True)
         self.assertIs(result["manifest"]["publication_authorized"], False)
         self.assertIs(result["manifest"]["execution_authorized"], False)
 
@@ -95,6 +100,28 @@ class SupplyChainTests(unittest.TestCase):
             target.symlink_to(root / ".env")
             with self.assertRaises(ValueError):
                 build(root, COMMIT)
+
+    def test_missing_or_changed_license_rejected(self):
+        files = sources()
+        del files["LICENSE"]
+        with self.assertRaisesRegex(ValueError, "file set"):
+            encode_archive(files, COMMIT)
+        files = sources()
+        files["LICENSE"] += b"unreviewed change"
+        with self.assertRaisesRegex(ValueError, "license bytes"):
+            encode_archive(files, COMMIT)
+
+    def test_notice_presence_requires_review(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name, data in sources().items():
+                (root / name).write_bytes(data)
+            for name in ("NOTICE", "NOTICE.txt", "NOTICE.md"):
+                notice = root / name
+                notice.write_text("unreviewed notice")
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError, "notice materials"):
+                    build(root, COMMIT)
+                notice.unlink()
 
 
 if __name__ == "__main__":

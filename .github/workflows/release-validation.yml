@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   offline-validation:
-    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'implementation/universal-core' || github.head_ref == 'implementation/tru-13-provider-interop'))
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'implementation/universal-core' || github.head_ref == 'implementation/tru-13-provider-interop' || github.head_ref == 'implementation/tru-20-release-candidate'))
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -65,11 +65,11 @@ jobs:
           set -euo pipefail
           commit="$(git rev-parse HEAD)"
           out="$(mktemp -d)"
-          python -I -B -c 'import sys; sys.path.insert(0, "."); from supply_chain import main; main()' build "$out/candidate-a.zip" --commit "$commit" > "$out/build.json"
-          python -I -B -c 'import sys; sys.path.insert(0, "."); from supply_chain import main; main()' build "$out/candidate-b.zip" --commit "$commit" > "$out/build-b.json"
+          python -I -B -c 'import sys; sys.path.insert(0, "."); from supply_chain import main; raise SystemExit(main())' build "$out/candidate-a.zip" --commit "$commit" > "$out/build.json"
+          python -I -B -c 'import sys; sys.path.insert(0, "."); from supply_chain import main; raise SystemExit(main())' build "$out/candidate-b.zip" --commit "$commit" > "$out/build-b.json"
           cmp "$out/candidate-a.zip" "$out/candidate-b.zip"
           checksum="$(sha256sum "$out/candidate-a.zip" | cut -d' ' -f1)"
-          python -I -B -c 'import sys; sys.path.insert(0, "."); from supply_chain import main; main()' verify "$out/candidate-a.zip" --commit "$commit" --expected-sha256 "$checksum"
+          python -I -B -c 'import sys; sys.path.insert(0, "."); from supply_chain import main; raise SystemExit(main())' verify "$out/candidate-a.zip" --commit "$commit" --expected-sha256 "$checksum"
       - name: Inspect optional Linux isolation capability (not acceptance)
         working-directory: tru
         shell: bash
@@ -92,14 +92,14 @@ jobs:
           sys.path.insert(0, str(pathlib.Path.cwd()))
           suite = unittest.TestLoader().discover("tests")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if (result.testsRun != 109 or not result.wasSuccessful() or result.skipped
+          if (result.testsRun != 133 or not result.wasSuccessful() or result.skipped
                   or result.expectedFailures or result.unexpectedSuccesses):
               raise SystemExit("complete regression gate failed")
           PY
           test -z "$(git status --porcelain --untracked-files=all)"
 
   sandbox-acceptance:
-    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'implementation/universal-core' || github.head_ref == 'implementation/tru-13-provider-interop'))
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'implementation/universal-core' || github.head_ref == 'implementation/tru-13-provider-interop' || github.head_ref == 'implementation/tru-20-release-candidate'))
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -159,3 +159,330 @@ jobs:
               assert summarize(packet)["execution_mode"] == MODE
               print("Real isolated four-gate fixture passed; no patch applied or authorized.")
           PY
+
+  release-candidate-acceptance:
+    needs: [offline-validation, sandbox-acceptance]
+    if: always() && (github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'implementation/universal-core' || github.head_ref == 'implementation/tru-13-provider-interop' || github.head_ref == 'implementation/tru-20-release-candidate')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Aggregate mandatory engineering results
+        shell: bash
+        env:
+          SUBJECT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          OFFLINE_RESULT: ${{ needs.offline-validation.result }}
+          SANDBOX_RESULT: ${{ needs.sandbox-acceptance.result }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SUBJECT_COMMIT"
+          python3 -I -B -c 'import sys; sys.path.insert(0, "."); from acceptance import main; raise SystemExit(main())' --commit "$SUBJECT_COMMIT" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --offline-validation "$OFFLINE_RESULT" --sandbox-acceptance "$SANDBOX_RESULT"
+
+  native-hedgeops-candidate:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'implementation/tru-20-release-candidate')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.10', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tltmgnt/Grok-HedgeOps-DTI
+          ref: 1f224c3ec816aca6b7b405cc122e87d286a5b4de
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Confirm native source and install reviewed wheel-only lock
+        id: native_install
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 1f224c3ec816aca6b7b405cc122e87d286a5b4de
+          test "$(git hash-object requirements.txt)" = 1344442228ec8ce7194b12d39ebd6c1f52a9f3b6
+          test "$(git hash-object requirements-dev.txt)" = 4c0f959a73bd06c0c4d1cadd8d54b3d7e963ed5e
+          test "$(git hash-object scripts/check_dependency_policy.py)" = 7508c25c4f512f97cfde8bcccdf0bdba0901dca7
+          test "$(git hash-object tools/unified_verification.py)" = 0182772f2a0a8d83453d438ef6db187876fec186
+          test ! -d .github/workflows
+          test -d .github/workflows-paused
+          python -m venv "$RUNNER_TEMP/hedgeops-venv"
+          "$RUNNER_TEMP/hedgeops-venv/bin/python" -m pip install --require-hashes --only-binary=:all: -r requirements-dev.txt
+          "$RUNNER_TEMP/hedgeops-venv/bin/python" -m pip check
+      - name: Native dependency policy
+        if: '!cancelled() && steps.native_install.outcome == ''success'''
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/hedgeops-home"
+          py="$RUNNER_TEMP/hedgeops-venv/bin/python"
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP/hedgeops-home" PYTHONDONTWRITEBYTECODE=1 "$py" scripts/check_dependency_policy.py
+      - name: Native offline regression
+        if: '!cancelled() && steps.native_install.outcome == ''success'''
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/hedgeops-home"
+          py="$RUNNER_TEMP/hedgeops-venv/bin/python"
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP/hedgeops-home" PYTHONDONTWRITEBYTECODE=1 "$py" release_check.py --verbose
+      - name: Native static security scan
+        if: '!cancelled() && steps.native_install.outcome == ''success'' && matrix.python-version == ''3.12'''
+        run: |
+          mkdir -p "$RUNNER_TEMP/hedgeops-home"
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP/hedgeops-home" "$RUNNER_TEMP/hedgeops-venv/bin/python" -m bandit -r . -x ./tests,./.venv -ll
+      - name: Native dependency vulnerability audit
+        if: '!cancelled() && steps.native_install.outcome == ''success'' && matrix.python-version == ''3.12'''
+        run: |
+          mkdir -p "$RUNNER_TEMP/hedgeops-home"
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP/hedgeops-home" "$RUNNER_TEMP/hedgeops-venv/bin/python" -m pip_audit
+
+  native-mathos:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'implementation/tru-20-release-candidate')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tltmgnt/MathOS
+          ref: 6fd704460f6db1f028ce65cf4e56aea6961910b3
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Replay native symbolic proof evidence tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 6fd704460f6db1f028ce65cf4e56aea6961910b3
+          test "$(git hash-object tests/test_open_research.py)" = 1faa8f97a51b9a382b580dcac5b515612cc82cf3
+          test "$(git hash-object mathos/memory/open_research.py)" = 561aa159397793b41ef3110f00153c1fe0c1411f
+          test "$(git hash-object mathos/memory/open_affine.py)" = f04905e402765de454a84649178720d311dee515
+          test "$(git hash-object mathos/memory/open_agenda.py)" = b69dc6a26e31ce2d10896817b2213103892b9e06
+          mkdir -p "$RUNNER_TEMP/mathos-home"
+          py="$(command -v python)"
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP/mathos-home" "$py" -I -B -S - <<'PY'
+          import pathlib
+          import sys
+          import unittest
+          sys.path.insert(0, str(pathlib.Path.cwd()))
+          suite = unittest.TestLoader().discover("tests", pattern="test_open_research.py")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if (result.testsRun != 9 or not result.wasSuccessful() or result.skipped
+                  or result.expectedFailures or result.unexpectedSuccesses):
+              raise SystemExit("native MathOS scoped replay failed")
+          print("Scoped Python symbolic evidence replay passed; Lean and independent mathematical review remain pending.")
+          PY
+
+  native-hedgeops-compiler:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'implementation/tru-20-release-candidate')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tltmgnt/Grok-HedgeOps-DTI
+          ref: 1f224c3ec816aca6b7b405cc122e87d286a5b4de
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Install exact reviewed compiler wheel
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 1f224c3ec816aca6b7b405cc122e87d286a5b4de
+          python -m venv "$RUNNER_TEMP/uv-review"
+          printf '%s\n' 'uv==0.13.5 --hash=sha256:fa8d26e08e34c29c0c4e820cf3181757086d547240b4f4d31ff1d8bd810ca946' > "$RUNNER_TEMP/uv-review.txt"
+          "$RUNNER_TEMP/uv-review/bin/python" -m pip install --require-hashes --only-binary=:all: --no-deps -r "$RUNNER_TEMP/uv-review.txt"
+          "$RUNNER_TEMP/uv-review/bin/uv" --version
+      - name: Require native lock compiler replay without updating files
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$RUNNER_TEMP/uv-review/bin:/usr/bin:/bin"
+          python scripts/lock_dependencies.py --check
+          git diff --exit-code -- requirements.txt requirements-dev.txt
+
+  native-hedgeops-source-trust:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'implementation/tru-20-release-candidate')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tltmgnt/Grok-HedgeOps-DTI
+          ref: 1f224c3ec816aca6b7b405cc122e87d286a5b4de
+          path: hedgeops
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tltmgnt/MathOS
+          ref: 65f3925ea9c98acc8b54774c72d4300766ffdbf3
+          path: mathos-workbench
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tltmgnt/MathOS
+          ref: 6fd704460f6db1f028ce65cf4e56aea6961910b3
+          path: mathos-baseline
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Require reviewed SHA-256 inventory and stage both profiles
+        working-directory: hedgeops
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 1f224c3ec816aca6b7b405cc122e87d286a5b4de
+          test "$(git -C ../mathos-baseline rev-parse HEAD)" = 6fd704460f6db1f028ce65cf4e56aea6961910b3
+          test "$(git -C ../mathos-workbench rev-parse HEAD)" = 65f3925ea9c98acc8b54774c72d4300766ffdbf3
+          python -I -B - <<'PY'
+          import hashlib
+          import pathlib
+          import subprocess
+          import sys
+          import tempfile
+          sys.path.insert(0, str(pathlib.Path.cwd() / "tools"))
+          import unified_verification as u
+          def check(root, pins):
+              for name, expected in sorted(pins.items()):
+                  path = root / name
+                  assert path.resolve() == path and path.is_file(), name
+                  data = path.read_bytes()
+                  assert len(data) <= u.MAX_BYTES, name
+                  actual = subprocess.check_output(["git", "hash-object", str(path)], text=True).strip()
+                  assert actual == expected, name
+                  strong = hashlib.sha256(data).hexdigest()
+                  assert u.SHA256_PINS[expected] == strong, name
+                  print("TRU25-SOURCE", expected, strong, name, flush=True)
+          root = pathlib.Path.cwd()
+          mathos = (root / "../mathos-baseline").resolve()
+          check(root, u.HEDGEOPS)
+          check(mathos, u.MATHOS)
+          with tempfile.TemporaryDirectory() as tmp:
+              dest = pathlib.Path(tmp)
+              assert len(u.stage(root, dest / "hedgeops", u.HEDGEOPS)) == len(u.HEDGEOPS)
+              assert len(u.stage(mathos, dest / "baseline", u.MATHOS)) == len(u.MATHOS)
+          patch = root / "docs/patches/mathos-strict-entailment.patch"
+          assert hashlib.sha256(patch.read_bytes()).hexdigest() == "eee3009e94106c9508ac8d1abb5dbabfa4d9498746b60e01c3cfc3923c184777"
+          subprocess.run(["git", "-C", str(mathos), "apply", "--check", str(patch)], check=True)
+          subprocess.run(["git", "-C", str(mathos), "apply", str(patch)], check=True)
+          check(mathos, {name: sha for name, sha in u.CANDIDATE.items() if sha != u.MATHOS[name]})
+          with tempfile.TemporaryDirectory() as tmp:
+              assert len(u.stage(mathos, pathlib.Path(tmp) / "candidate", u.CANDIDATE)) == len(u.CANDIDATE)
+          assert set(u.SHA256_PINS) == set(u.HEDGEOPS.values()) | set(u.MATHOS.values()) | set(u.CANDIDATE.values())
+          print("38 strong pins verified; real baseline and local candidate staging passed.")
+          PY
+      - name: Require unified runner adversarial regression
+        working-directory: hedgeops
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -I -B - <<'PY'
+          import pathlib
+          import sys
+          import unittest
+          sys.path.insert(0, str(pathlib.Path.cwd()))
+          suite = unittest.TestLoader().discover("tests", pattern="test_unified_verification.py")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if (result.testsRun != 10 or not result.wasSuccessful() or result.skipped
+                  or result.expectedFailures or result.unexpectedSuccesses):
+              raise SystemExit("unified staging regression rejected")
+          PY
+      - name: Exercise native pinned-source trust tests without skips
+        working-directory: hedgeops
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MATHOS_CHECKOUT="$(realpath ../mathos-workbench)"
+          python -I -B - <<'PY'
+          import pathlib
+          import sys
+          import unittest
+          sys.path.insert(0, str(pathlib.Path.cwd()))
+          suite = unittest.TestLoader().discover("tests", pattern="test_tga_source_trust.py")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.testsRun != 6 or not result.wasSuccessful() or result.skipped:
+              raise SystemExit("native source trust regression rejected")
+          PY
+
+  native-execution-containment:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'implementation/tru-20-release-candidate')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - name: Provision distribution sandbox on disposable VM
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y bubblewrap
+          dpkg-query -W bubblewrap util-linux python3 git
+          test "$(id -u)" != 0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: tru
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tltmgnt/Grok-HedgeOps-DTI
+          ref: 1f224c3ec816aca6b7b405cc122e87d286a5b4de
+          path: hedgeops
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tltmgnt/MathOS
+          ref: 6fd704460f6db1f028ce65cf4e56aea6961910b3
+          path: mathos
+          persist-credentials: false
+      - name: Require isolated commercial pilot, source trust and loopback HTTP suites
+        working-directory: tru
+        shell: bash
+        env:
+          SUBJECT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SUBJECT_COMMIT"
+          test "$(git -C ../hedgeops rev-parse HEAD)" = 1f224c3ec816aca6b7b405cc122e87d286a5b4de
+          test "$(git -C ../mathos rev-parse HEAD)" = 6fd704460f6db1f028ce65cf4e56aea6961910b3
+          /usr/bin/python3 -I -B -c 'import sys; sys.path.insert(0, "."); from native_containment import main; raise SystemExit(main())' --hedgeops ../hedgeops --mathos ../mathos --allow-run
+      - name: Require isolated direct native review operations
+        working-directory: tru
+        shell: bash
+        run: |
+          set -euo pipefail
+          for operation in pilot-replay workbench-presets; do
+            /usr/bin/python3 -I -B -c 'import sys; sys.path.insert(0, "."); from native_containment import main; raise SystemExit(main())' --hedgeops ../hedgeops --mathos ../mathos --allow-run --operation "$operation"
+          done
+
+  operational-acceptance:
+    needs: [offline-validation, sandbox-acceptance, release-candidate-acceptance, native-hedgeops-candidate, native-mathos, native-hedgeops-compiler, native-hedgeops-source-trust, native-execution-containment]
+    if: always() && (github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'implementation/tru-20-release-candidate'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Aggregate all engineering and native job group conclusions
+        shell: bash
+        env:
+          SUBJECT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          GATE_0: ${{ needs.offline-validation.result }}
+          GATE_1: ${{ needs.sandbox-acceptance.result }}
+          GATE_2: ${{ needs.release-candidate-acceptance.result }}
+          GATE_3: ${{ needs.native-hedgeops-candidate.result }}
+          GATE_4: ${{ needs.native-mathos.result }}
+          GATE_5: ${{ needs.native-hedgeops-compiler.result }}
+          GATE_6: ${{ needs.native-hedgeops-source-trust.result }}
+          GATE_7: ${{ needs.native-execution-containment.result }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SUBJECT_COMMIT"
+          python3 -I -B -c 'import sys; sys.path.insert(0, "."); from acceptance import main; raise SystemExit(main())' --operational --commit "$SUBJECT_COMMIT" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --offline-validation "$GATE_0" --sandbox-acceptance "$GATE_1" --release-candidate-acceptance "$GATE_2" --native-hedgeops-candidate "$GATE_3" --native-mathos "$GATE_4" --native-hedgeops-compiler "$GATE_5" --native-hedgeops-source-trust "$GATE_6" --native-execution-containment "$GATE_7"
